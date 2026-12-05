@@ -202,7 +202,6 @@ export function useItemPages(parentId: string, opts: ItemPagesOptions = {}) {
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
       client.get<BaseItemDtoQueryResult>('/Items', {
-        ...opts.query,
         userId: user.Id,
         ParentId: parentId,
         StartIndex: pageParam,
@@ -219,6 +218,9 @@ export function useItemPages(parentId: string, opts: ItemPagesOptions = {}) {
             : 'Ascending'
           : undefined,
         EnableTotalRecordCount: true,
+        // Last, so a library's own parameters aren't blanked by the unset
+        // standard ones above (Genres, for one).
+        ...opts.query,
       }),
     getNextPageParam: (last, pages, lastParam) => {
       if (opts.fixedOffset) {
