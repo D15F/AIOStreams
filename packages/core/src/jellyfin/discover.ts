@@ -1,6 +1,7 @@
 import type { MetaPreview } from '../db/schemas.js';
 import type { AIOStreams } from '../main/index.js';
 import type { TMDBMetadata, TMDBTitle } from '../metadata/tmdb.js';
+import type { DiscoverFilters } from '../metadata/tmdb-discover.js';
 import { baseItem } from './dto.js';
 import type { ItemBuildContext } from './dto.js';
 import { DISCOVER_VIEW_ID } from './ids.js';
@@ -12,10 +13,14 @@ export const TMDB_DISCOVER_PAGE_SIZE = 20;
 
 export type DiscoverKind = 'movie' | 'tv';
 
+export type { DiscoverFilters };
+
 export interface DiscoverQuery {
   kinds: DiscoverKind[];
   startIndex: number;
   limit: number;
+  /** Each kind's filters, as TMDB's genre ids differ between them. */
+  filters?: Partial<Record<DiscoverKind, DiscoverFilters>>;
 }
 
 /**
@@ -73,7 +78,8 @@ export async function discoverPage(
         tmdb,
         kind,
         Math.floor(q.startIndex / share),
-        Math.ceil(q.limit / share)
+        Math.ceil(q.limit / share),
+        q.filters?.[kind] ?? {}
       )
     )
   );
@@ -90,17 +96,18 @@ async function discoverWindow(
   tmdb: TMDBMetadata,
   kind: DiscoverKind,
   start: number,
-  count: number
+  count: number,
+  filters: DiscoverFilters
 ): Promise<{ titles: TMDBTitle[]; total: number }> {
   const first = Math.floor(start / TMDB_DISCOVER_PAGE_SIZE) + 1;
-  const firstPage = await tmdb.discover(kind, first);
+  const firstPage = await tmdb.discover(kind, first, filters);
   const end = Math.min(start + count, firstPage.totalResults);
   if (start >= end) return { titles: [], total: firstPage.totalResults };
 
   const last = Math.floor((end - 1) / TMDB_DISCOVER_PAGE_SIZE) + 1;
   const rest = await Promise.all(
     Array.from({ length: last - first }, (_, i) =>
-      tmdb.discover(kind, first + 1 + i)
+      tmdb.discover(kind, first + 1 + i, filters)
     )
   );
   const offset = (first - 1) * TMDB_DISCOVER_PAGE_SIZE;

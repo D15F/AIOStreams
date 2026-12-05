@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { discoverParams, RATING_VOTE_FLOOR } from './tmdb-discover.js';
+
+const TODAY = '2026-12-05';
+
+describe('discoverParams', () => {
+  it('asks for TMDB’s own list when nothing is filtered', () => {
+    assert.deepEqual(discoverParams('tv', {}, TODAY), {
+      sort_by: 'popularity.desc',
+    });
+  });
+
+  it('needs every genre and keyword', () => {
+    const params = discoverParams(
+      'movie',
+      { genres: [28, 878], keywords: [9715, 4379] },
+      TODAY
+    );
+    assert.equal(params.with_genres, '28,878');
+    assert.equal(params.with_keywords, '9715,4379');
+  });
+
+  it('filters movies by release date and shows by first air date', () => {
+    const range = { yearFrom: 1990, yearTo: 1999 };
+    assert.equal(
+      discoverParams('movie', range, TODAY)['primary_release_date.gte'],
+      '1990-01-01'
+    );
+    assert.equal(
+      discoverParams('tv', range, TODAY)['first_air_date.lte'],
+      '1999-12-31'
+    );
+  });
+
+  it('ends a range that reaches this year at today', () => {
+    const params = discoverParams(
+      'movie',
+      { yearFrom: 2026, yearTo: 2026 },
+      TODAY
+    );
+    assert.equal(params['primary_release_date.lte'], TODAY);
+  });
+
+  it('counts a rating only over enough votes', () => {
+    const params = discoverParams('movie', { minRating: 7 }, TODAY);
+    assert.equal(params['vote_average.gte'], '7');
+    assert.equal(params['vote_count.gte'], String(RATING_VOTE_FLOOR));
+  });
+
+  it('keeps a vote floor that was set', () => {
+    assert.equal(
+      discoverParams('tv', { minRating: 8, minVotes: 1000 }, TODAY)[
+        'vote_count.gte'
+      ],
+      '1000'
+    );
+    assert.equal(
+      discoverParams('tv', { minVotes: 100 }, TODAY)['vote_count.gte'],
+      '100'
+    );
+  });
+
+  it('filters by original language', () => {
+    assert.equal(
+      discoverParams('tv', { language: 'ja' }, TODAY).with_original_language,
+      'ja'
+    );
+  });
+});

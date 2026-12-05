@@ -8,6 +8,7 @@ import {
 } from '../utils/index.js';
 import { deduplicateTitles, Metadata, MetadataTitle } from './utils.js';
 import { createRateLimiter } from './rate-limit.js';
+import { discoverParams, type DiscoverFilters } from './tmdb-discover.js';
 import { iso31661ToIso6391 } from '../utils/languages.js';
 import { normaliseCountryCode } from '../utils/countries.js';
 import { z } from 'zod';
@@ -36,6 +37,7 @@ const SEARCH_CACHE_TTL = 7 * 24 * 60 * 60; // 7 days
 const PERSON_CACHE_TTL = 3 * 24 * 60 * 60; // 3 days, credits grow
 const RECOMMENDATION_CACHE_TTL = 24 * 60 * 60; // 1 day
 const DISCOVER_CACHE_TTL = 60 * 60; // 1 hour, popularity shifts through the day
+const GENRE_CACHE_TTL = 24 * 60 * 60; // 1 day, TMDB's genres rarely change
 // TMDB serves at most 500 pages of 20 results, whatever total_results says.
 const DISCOVER_MAX_RESULTS = 500 * 20;
 // TMDB allows about 50 requests a second per IP, shared with anything else on
@@ -47,6 +49,10 @@ const GenreSchema = z.object({
   id: z.number(),
   name: z.string(),
 });
+
+const GenreListSchema = z.object({ genres: z.array(GenreSchema) });
+
+export type TMDBGenre = z.infer<typeof GenreSchema>;
 
 const MovieDetailsSchema = z.object({
   id: z.number(),
@@ -350,6 +356,8 @@ export class TMDBMetadata {
     Cache.getInstance<string, TMDBDiscoverPage>('tmdb_discover');
   private static readonly tvdbIdCache: Cache<string, string> =
     Cache.getInstance<string, string>('tmdb_tvdb_id');
+  private static readonly genreListCache: Cache<string, TMDBGenre[]> =
+    Cache.getInstance<string, TMDBGenre[]>('tmdb_genre_list');
   public constructor(auth?: { accessToken?: string; apiKey?: string }) {
     if (
       !auth?.accessToken &&
@@ -964,13 +972,30 @@ export class TMDBMetadata {
   /** One page of TMDB Discover, most popular first, with the total TMDB will page through. */
   public async discover(
     mediaType: 'movie' | 'tv',
-    page: number
+    page: number,
+    filters: DiscoverFilters = {}
   ): Promise<TMDBDiscoverPage> {
-    const params = { page: `${page}`, sort_by: 'popularity.desc' };
+    const today = new Date().toISOString().slice(0, 10);
+    const params = {
+      ...discoverParams(mediaType, filters, today),
+      page: `${page}`,
+    };
     return TMDBMetadata.discoverCache.wrap(
       () => this.fetchDiscoverPage(mediaType, params),
       `${mediaType}?${new URLSearchParams(params)}`,
       DISCOVER_CACHE_TTL
+    );
+  }
+
+  /** TMDB's genres for movies or shows, whose ids differ between the two. */
+  public async getGenres(mediaType: 'movie' | 'tv'): Promise<TMDBGenre[]> {
+    return TMDBMetadata.genreListCache.wrap(
+      async () => {
+        const json = await this.getJson(`/genre/${mediaType}/list`);
+        return json ? GenreListSchema.parse(json).genres : [];
+      },
+      mediaType,
+      GENRE_CACHE_TTL
     );
   }
 

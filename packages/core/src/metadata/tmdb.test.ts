@@ -89,11 +89,60 @@ describe('TMDBMetadata.discover', () => {
     );
   });
 
+  it('sends the filters to TMDB, and caches each set apart', async () => {
+    const tmdb = new TMDBMetadata({ accessToken: 'test', apiKey: 'test' });
+    const getJson = mock.method(tmdb as any, 'getJson', async () => ({
+      results: [],
+      total_results: 0,
+      total_pages: 0,
+    }));
+
+    await tmdb.discover('movie', 1);
+    await tmdb.discover('movie', 1, { genres: [27], language: 'ja' });
+
+    assert.equal(getJson.mock.callCount(), 2);
+    assert.deepEqual(getJson.mock.calls[1].arguments, [
+      '/discover/movie',
+      {
+        sort_by: 'popularity.desc',
+        with_genres: '27',
+        with_original_language: 'ja',
+        page: '1',
+      },
+    ]);
+  });
+
   it('returns an empty page when TMDB answers 404', async () => {
     const tmdb = clientAnswering(undefined);
 
     const page = await tmdb.discover('movie', 1);
 
     assert.deepEqual(page, { titles: [], totalResults: 0 });
+  });
+});
+
+describe('TMDBMetadata.getGenres', () => {
+  before(async () => {
+    mock.method(SettingsRepository, 'getAll', async () => []);
+    mock.method(SettingsRepository, 'getVersion', async () => 0);
+    await settingsStore.initialise();
+  });
+
+  it('lists each kind’s genres, asking TMDB once a day', async () => {
+    await TMDBMetadata['genreListCache'].clear();
+    const tmdb = new TMDBMetadata({ accessToken: 'test', apiKey: 'test' });
+    const getJson = mock.method(tmdb as any, 'getJson', async (path: string) =>
+      path === '/genre/tv/list'
+        ? { genres: [{ id: 10765, name: 'Sci-Fi & Fantasy' }] }
+        : { genres: [{ id: 878, name: 'Science Fiction' }] }
+    );
+
+    const tv = await tmdb.getGenres('tv');
+    await tmdb.getGenres('tv');
+    const movie = await tmdb.getGenres('movie');
+
+    assert.deepEqual(tv, [{ id: 10765, name: 'Sci-Fi & Fantasy' }]);
+    assert.deepEqual(movie, [{ id: 878, name: 'Science Fiction' }]);
+    assert.equal(getJson.mock.callCount(), 2);
   });
 });
