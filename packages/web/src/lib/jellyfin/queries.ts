@@ -387,7 +387,7 @@ export function useWatchProviders(region: string, types: string) {
   return useQuery({
     queryKey: [...key, 'discover-providers', region, types],
     queryFn: () =>
-      client.get<{ Id: number; Name: string; Logo?: string }[]>(
+      client.get<{ Id: number; Name: string }[]>(
         '/AIOStreams/Discover/Providers',
         { Region: region, IncludeItemTypes: types }
       ),

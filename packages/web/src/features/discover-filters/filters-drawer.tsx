@@ -3,6 +3,7 @@ import { Trans } from '@lingui/react/macro';
 import React from 'react';
 import { Button } from '@aiostreams/ui/button';
 import { Drawer } from '@aiostreams/ui/drawer';
+import { Combobox } from '@aiostreams/ui/combobox';
 import { NativeSelect } from '@aiostreams/ui/native-select';
 import { TextInput } from '@aiostreams/ui/text-input';
 import { useDebounce } from '@aiostreams/ui/hooks/debounce';
@@ -166,7 +167,7 @@ function KeywordPicker({
   );
 }
 
-/** The region's streaming services, as chips with their logos. */
+/** The region's streaming services, as one dropdown that takes several. */
 function ProviderPicker({
   kind,
   filters,
@@ -189,48 +190,53 @@ function ProviderPicker({
       return region;
     }
   }, [region]);
-  const picked = new Set(filters.providers.map((p) => p.id));
   // A service picked under the other kind stays, listed after this kind's.
-  const shown = [
-    ...(providers.data ?? []),
-    ...filters.providers
-      .filter((p) => !providers.data?.some((o) => o.Id === p.id))
-      .map((p) => ({ Id: p.id, Name: p.name, Logo: undefined })),
+  const options = [
+    ...(providers.data ?? []).map((p) => ({ id: p.Id, name: p.Name })),
+    ...filters.providers.filter(
+      (p) => !providers.data?.some((o) => o.Id === p.id)
+    ),
   ];
-  const toggle = (id: number, name: string) =>
-    set(
-      'prov',
-      namedParam(
-        picked.has(id)
-          ? filters.providers.filter((p) => p.id !== id)
-          : [...filters.providers, { id, name }]
-      )
-    );
-  if (!shown.length) return null;
+  if (!options.length) return null;
   return (
-    <Section
-      label={t`Streaming on`}
-      note={regionName}
-      hint={t`Titles on any of the services picked, to stream in your region.`}
-    >
-      {shown.map((p) => (
-        <Choice
-          key={p.Id}
-          on={picked.has(p.Id)}
-          onClick={() => toggle(p.Id, p.Name)}
-        >
-          {p.Logo && (
-            <img
-              src={p.Logo}
-              alt=""
-              className="me-1.5 size-4 rounded"
-              loading="lazy"
-            />
-          )}
-          {p.Name}
-        </Choice>
-      ))}
-    </Section>
+    <section data-ui="filter-section" className="space-y-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-sm font-semibold">
+          <Trans>Streaming on</Trans>
+        </h3>
+        <span className="text-xs text-[--muted]">{regionName}</span>
+      </div>
+      <Combobox
+        data-ui="provider-picker"
+        aria-label={t`Streaming services`}
+        placeholder={t`Any service`}
+        emptyMessage={t`Nothing matches.`}
+        multiple
+        maxDisplayedItems={3}
+        options={options.map((o) => ({
+          value: String(o.id),
+          label: o.name,
+          textValue: o.name,
+        }))}
+        value={filters.providers.map((p) => String(p.id))}
+        onValueChange={(ids) =>
+          set(
+            'prov',
+            namedParam(
+              ids.flatMap((id) => {
+                const o = options.find((x) => String(x.id) === id);
+                return o ? [o] : [];
+              })
+            )
+          )
+        }
+      />
+      <p className="text-xs text-[--muted]">
+        <Trans>
+          Titles on any of the services picked, to stream in your region.
+        </Trans>
+      </p>
+    </section>
   );
 }
 

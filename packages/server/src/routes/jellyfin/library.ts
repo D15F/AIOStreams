@@ -9,7 +9,6 @@ import {
   filmographyPage,
   discoverFiltersFor,
   discoverGenres,
-  TMDB_IMAGES,
   discoverPage,
   markTmdbListed,
   type DiscoverKind,
@@ -1662,7 +1661,6 @@ router.get(
       providers.map((p) => ({
         Id: p.id,
         Name: p.name,
-        Logo: p.logoPath ? `${TMDB_IMAGES}w92${p.logoPath}` : undefined,
       }))
     );
   })
