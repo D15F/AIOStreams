@@ -19,6 +19,7 @@ export type JellyfinDescriptor =
   | { k: 'person'; n: string; i?: string }
   | { k: 'source'; h: string }
   | { k: 'livetv' }
+  | { k: 'discover' }
   /** A channel's programme by its start, in epoch milliseconds. */
   | { k: 'program'; t: string; i: string; at: number };
 

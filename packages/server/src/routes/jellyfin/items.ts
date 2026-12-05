@@ -10,6 +10,9 @@ import {
   airingAt,
   buildChannelItem,
   buildLiveTvView,
+  buildDiscoverView,
+  offersDiscover,
+  tmdbFor,
   buildProgramItem,
   channelNumberOf,
   isChannel,
@@ -257,6 +260,7 @@ export async function attachUserData(
       d.k === 'part' ||
       d.k === 'season' ||
       d.k === 'livetv' ||
+      d.k === 'discover' ||
       d.k === 'program'
     )
       continue;
@@ -394,6 +398,11 @@ export async function viewItems(
   return views.map((v) => buildView(ctx.build, v.catalog, v.collectionType));
 }
 
+/** Discover first, for the AIOStreams apps when a TMDB key is set. */
+export function showsDiscover(ctx: JellyfinRequestContext): boolean {
+  return offersDiscover(ctx.client.name) && !!tmdbFor(ctx.userData);
+}
+
 /** The libraries, Live TV when there are channels, and as in Jellyfin once the user has a playlist, their folder. */
 export async function userViews(
   ctx: JellyfinRequestContext
@@ -404,6 +413,7 @@ export async function userViews(
     JellyfinPlaylistRepository.any(playlistOwner(ctx)),
   ]);
   return [
+    ...(showsDiscover(ctx) ? [buildDiscoverView(ctx.build)] : []),
     ...views,
     ...(live.length ? [buildLiveTvView(ctx.build, live)] : []),
     ...(playlists ? [buildPlaylistsFolder(ctx.build)] : []),
@@ -650,6 +660,8 @@ export async function itemFromDescriptor(
       return null;
     case 'livetv':
       return buildLiveTvView(ctx.build, liveCatalogs(await ctx.engine()));
+    case 'discover':
+      return showsDiscover(ctx) ? buildDiscoverView(ctx.build) : null;
     case 'program':
       return programItem(ctx, d);
     case 'boxset': {

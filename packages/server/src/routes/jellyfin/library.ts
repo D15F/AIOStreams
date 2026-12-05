@@ -7,6 +7,9 @@ import {
   encodeImageTag,
   suggestTitles,
   filmographyPage,
+  discoverPage,
+  type DiscoverKind,
+  tmdbFor,
   findPerson,
   recommendedPreviews,
   searchPeople,
@@ -75,6 +78,7 @@ import {
   nextUpForSeries,
   rememberListMarkers,
   seasonsForSeries,
+  showsDiscover,
   userViews,
   viewItems,
 } from './items.js';
@@ -540,6 +544,27 @@ async function handleItems(
       genre,
     });
     send(req, res, await channelListItems(ctx, channels), total, startIndex);
+    return;
+  }
+
+  if (pd?.k === 'discover') {
+    const tmdb = showsDiscover(ctx) ? tmdbFor(ctx.userData) : null;
+    if (!tmdb) {
+      send(req, res, [], 0, startIndex);
+      return;
+    }
+    const kinds = types
+      ? (['movie', 'series'] as const)
+          .filter((k) => types.has(k))
+          .map((k): DiscoverKind => (k === 'movie' ? 'movie' : 'tv'))
+      : [];
+    if (types && !kinds.length) {
+      send(req, res, [], 0, startIndex);
+      return;
+    }
+    const page = await discoverPage(engine, tmdb, { kinds, startIndex, limit });
+    const items = await itemsFromPreviews(ctx, page.previews, { parentId });
+    send(req, res, excludeTypes(req, items), page.total, startIndex);
     return;
   }
 
@@ -1549,6 +1574,8 @@ async function genreEntries(ctx: JellyfinRequestContext, req: Request) {
   const parentId = qs(req, 'ParentId');
   const d = parentId ? await decodeForRequest(ctx, parentId) : null;
   const pd = d?.kind === 'descriptor' ? d.descriptor : null;
+  // Discover's genres are TMDB's, which it doesn't offer yet.
+  if (pd?.k === 'discover') return [];
   const live = pd?.k === 'livetv' || !!typeFilter(req)?.has('tvchannel');
   const catalogs = live
     ? liveCatalogs(engine)
