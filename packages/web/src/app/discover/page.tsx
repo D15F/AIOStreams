@@ -8,6 +8,8 @@ import { LuffyError } from '@aiostreams/ui/shared/luffy-error';
 import { useSession } from '@/lib/jellyfin/session';
 import {
   defaultGenre,
+  hasExactTotal,
+  isDiscoverView,
   needsGenre,
   useGenres,
   useItemPages,
@@ -270,18 +272,26 @@ export function DiscoverPage({
         (g) => g.Name?.toLowerCase() === genre.toLowerCase()
       )
     : opening;
+  const exact = hasExactTotal(view);
   const pages = useItemPages(viewId, {
     filter,
     types: view && kindOf(view) === current ? libraryTypes(view) : current,
     genreId: genreItem?.Id,
     recursive: true,
     enabled: !!view && !genres.isLoading,
+    fixedOffset: exact,
     ...(stock && { sortBy: SORTS[sort.key], descending: sort.descending }),
   });
-  const items = pages.data?.pages.flatMap((p) => p.Items ?? []) ?? [];
+  const items = React.useMemo(() => {
+    const all = pages.data?.pages.flatMap((p) => p.Items ?? []) ?? [];
+    if (!exact) return all;
+    // A ranking can shift between pages, listing a title twice.
+    const seen = new Set<string>();
+    return all.filter((i) => !seen.has(i.Id!) && !!seen.add(i.Id!));
+  }, [pages.data, exact]);
   // A catalog's total is a guess until it has been read to the end.
   const total =
-    stock || !pages.hasNextPage
+    stock || exact || !pages.hasNextPage
       ? pages.data?.pages.at(-1)?.TotalRecordCount
       : undefined;
   const label = view ? libraryLabel(view) : undefined;
@@ -450,6 +460,14 @@ export function DiscoverPage({
           <Skeleton className="h-40 w-full rounded-xl" />
         )}
         <div ref={sentinel} />
+        {isDiscoverView(view) && (
+          <p data-ui="tmdb-notice" className="text-xs text-[--muted]">
+            <Trans>
+              This product uses the TMDB API but is not endorsed or certified by
+              TMDB.
+            </Trans>
+          </p>
+        )}
       </div>
     </PageBody>
   );

@@ -567,7 +567,13 @@ async function handleItems(
     const items = markTmdbListed(
       await itemsFromPreviews(ctx, page.previews, { parentId })
     );
-    send(req, res, excludeTypes(req, items), page.total, startIndex);
+    send(
+      req,
+      res,
+      applyUserFilters(req, excludeTypes(req, items)),
+      page.total,
+      startIndex
+    );
     return;
   }
 

@@ -167,6 +167,11 @@ export interface ItemPagesOptions {
   /** Jellyfin's sort names, without which a catalog keeps its own order. */
   sortBy?: string;
   descending?: boolean;
+  /**
+   * Advance by what was asked for rather than what came back, for a library
+   * whose total is exact but whose pages may come back short.
+   */
+  fixedOffset?: boolean;
 }
 
 /**
@@ -211,7 +216,12 @@ export function useItemPages(parentId: string, opts: ItemPagesOptions = {}) {
           : undefined,
         EnableTotalRecordCount: true,
       }),
-    getNextPageParam: (last, pages) => {
+    getNextPageParam: (last, pages, lastParam) => {
+      if (opts.fixedOffset) {
+        const asked = lastParam ? pageSize : Math.min(pageSize, FIRST_PAGE);
+        const next = lastParam + asked;
+        return next < (last.TotalRecordCount ?? 0) ? next : undefined;
+      }
       const loaded = pages.reduce((n, p) => n + (p.Items?.length ?? 0), 0);
       return last.Items?.length && loaded < (last.TotalRecordCount ?? 0)
         ? loaded
@@ -342,6 +352,12 @@ export function useGenres(viewId: string) {
 export function needsGenre(view: BaseItemDto | undefined): boolean {
   const extension = view as { aiostreams?: { genreRequired?: boolean } };
   return extension?.aiostreams?.genreRequired === true;
+}
+
+/** A library whose TotalRecordCount is exact from its first page. */
+export function hasExactTotal(view: BaseItemDto | undefined): boolean {
+  const extension = view as { aiostreams?: { exactTotal?: boolean } };
+  return extension?.aiostreams?.exactTotal === true;
 }
 
 /** The server's TMDB Discover library, which browses rather than heads Home. */
