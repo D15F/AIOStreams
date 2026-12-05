@@ -3,8 +3,9 @@
  * movies and shows, so each kind gets its own.
  */
 export interface DiscoverFilters {
-  /** TMDB genre ids of this kind; a title must have all of them. */
+  /** TMDB genre ids of this kind; a title must have all of them, or with `genresAny` one. */
   genres?: number[];
+  genresAny?: boolean;
   /** First and last year of release (movies) or first air date (shows). */
   yearFrom?: number;
   yearTo?: number;
@@ -44,8 +45,9 @@ export function discoverParams(
   const params: Record<string, string> = { sort_by: 'popularity.desc' };
   const date = kind === 'movie' ? 'primary_release_date' : 'first_air_date';
 
-  if (filters.genres?.length) params.with_genres = filters.genres.join(',');
   // TMDB reads a comma as "and" and a pipe as "or".
+  if (filters.genres?.length)
+    params.with_genres = filters.genres.join(filters.genresAny ? '|' : ',');
   if (filters.keywords?.length)
     params.with_keywords = filters.keywords.join(
       filters.keywordsAny ? '|' : ','

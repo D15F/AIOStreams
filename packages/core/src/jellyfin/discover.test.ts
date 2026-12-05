@@ -195,6 +195,15 @@ describe('discoverFiltersFor', () => {
     assert.deepEqual(out.filters.tv?.genres, [18]);
   });
 
+  it('matches any of several genres when asked', async () => {
+    const out = await discoverFiltersFor(tmdb, ['movie'], {
+      ...none,
+      genres: ['Horror', 'Drama'],
+      genresAny: true,
+    });
+    assert.equal(out.filters.movie?.genresAny, true);
+  });
+
   it('leaves out a kind that lacks the genre', async () => {
     const out = await discoverFiltersFor(tmdb, ['movie', 'tv'], {
       ...none,

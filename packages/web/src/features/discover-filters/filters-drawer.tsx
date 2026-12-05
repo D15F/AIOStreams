@@ -18,6 +18,7 @@ import {
   voteOptions,
   watchRegion,
   type DiscoverFilterState,
+  type GenreMode,
 } from './filters';
 
 /** A pill that toggles; pressed ones read white, like the page's tabs. */
@@ -257,6 +258,7 @@ export function FiltersDrawer({
   total,
   counting,
   set,
+  update,
   clear,
 }: {
   open: boolean;
@@ -269,14 +271,30 @@ export function FiltersDrawer({
   total: number | undefined;
   counting: boolean;
   set: (param: string, value: string | undefined) => void;
+  /** Several parameters in one step. */
+  update: (changes: Record<string, string | undefined>) => void;
   clear: () => void;
 }) {
   const toggleGenre = (name: string) => {
-    const next = filters.genres.includes(name)
-      ? filters.genres.filter((g) => g !== name)
-      : [...filters.genres, name];
+    const on = filters.genres.includes(name);
+    // One at a time: picking a genre replaces the one before.
+    const next =
+      filters.genreMode === 'single'
+        ? on
+          ? []
+          : [name]
+        : on
+          ? filters.genres.filter((g) => g !== name)
+          : [...filters.genres, name];
     set('genres', next.length ? next.join(GENRE_SEPARATOR) : undefined);
   };
+  const setGenreMode = (mode: GenreMode) =>
+    update({
+      gmode: mode === 'single' ? undefined : mode,
+      // Back to one at a time keeps the first genre picked.
+      ...(mode === 'single' &&
+        filters.genres.length > 1 && { genres: filters.genres[0] }),
+    });
   const toggle = (param: string, current: string | undefined, value: string) =>
     set(param, current === value ? undefined : value);
   const inUse =
@@ -310,7 +328,13 @@ export function FiltersDrawer({
                   })
                 : undefined
             }
-            hint={t`Titles must match every genre picked.`}
+            hint={
+              filters.genreMode === 'or'
+                ? t`Titles match any genre picked.`
+                : filters.genreMode === 'and'
+                  ? t`Titles must match every genre picked.`
+                  : undefined
+            }
           >
             {genres.map((name) => (
               <Choice
@@ -321,6 +345,29 @@ export function FiltersDrawer({
                 {name}
               </Choice>
             ))}
+            <div
+              data-ui="genre-mode"
+              className="mt-1 flex w-full gap-2 border-t border-white/10 pt-3"
+            >
+              <Choice
+                on={filters.genreMode === 'single'}
+                onClick={() => setGenreMode('single')}
+              >
+                <Trans>Single</Trans>
+              </Choice>
+              <Choice
+                on={filters.genreMode === 'or'}
+                onClick={() => setGenreMode('or')}
+              >
+                <Trans>Or</Trans>
+              </Choice>
+              <Choice
+                on={filters.genreMode === 'and'}
+                onClick={() => setGenreMode('and')}
+              >
+                <Trans>And</Trans>
+              </Choice>
+            </div>
           </Section>
         )}
 

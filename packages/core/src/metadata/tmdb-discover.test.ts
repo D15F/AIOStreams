@@ -69,6 +69,14 @@ describe('discoverParams', () => {
     );
   });
 
+  it('needs one genre of several when matching any', () => {
+    assert.equal(
+      discoverParams('movie', { genres: [16, 99], genresAny: true }, TODAY)
+        .with_genres,
+      '16|99'
+    );
+  });
+
   it('needs one keyword of several when matching any', () => {
     assert.equal(
       discoverParams('tv', { keywords: [1, 2], keywordsAny: true }, TODAY)

@@ -580,6 +580,7 @@ async function handleItems(
     const { kinds, filters } = await discoverFiltersFor(tmdb, asked, {
       genres: qlist(req, 'Genres'),
       genreIds,
+      genresAny: qs(req, 'TmdbGenreMatch')?.toLowerCase() === 'any',
       years: qlist(req, 'Years').map(Number).filter(Number.isInteger),
       minRating: Number(qs(req, 'MinCommunityRating')) || undefined,
       // 0 is a choice here: no vote floor at all.

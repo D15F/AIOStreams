@@ -7,6 +7,11 @@ import { t } from '@lingui/core/macro';
 export interface DiscoverFilterState {
   /** Genre names, picked from the current kind's list. */
   genres: string[];
+  /**
+   * How genres combine: one at a time, any of several, or all of several.
+   * Several genres from before the choice existed read as all.
+   */
+  genreMode: GenreMode;
   /** A DECADES id. */
   years?: string;
   /** A RATINGS value. */
@@ -26,6 +31,7 @@ export interface DiscoverFilterState {
 /** The address parameters filters live in, so "Clear all" knows them all. */
 export const FILTER_PARAMS = [
   'genres',
+  'gmode',
   'years',
   'rating',
   'votes',
@@ -71,6 +77,8 @@ function readNamed(value: string | undefined) {
 }
 
 export const GENRE_SEPARATOR = '|';
+
+export type GenreMode = 'single' | 'or' | 'and';
 
 export function decades(now = new Date()) {
   const year = now.getFullYear();
@@ -122,8 +130,15 @@ export function languages() {
 export function readFilters(
   get: (name: string) => string | undefined
 ): DiscoverFilterState {
+  const genres = (get('genres') ?? '').split(GENRE_SEPARATOR).filter(Boolean);
   return {
-    genres: (get('genres') ?? '').split(GENRE_SEPARATOR).filter(Boolean),
+    genres,
+    genreMode:
+      get('gmode') === 'or' || get('gmode') === 'and'
+        ? (get('gmode') as GenreMode)
+        : genres.length > 1
+          ? 'and'
+          : 'single',
     years: get('years'),
     rating: RATINGS.includes(get('rating') ?? '') ? get('rating') : undefined,
     votes: get('votes'),
@@ -142,6 +157,8 @@ export function toQuery(
   const decade = decades(now).find((d) => d.id === f.years);
   return {
     Genres: f.genres.length ? f.genres.join(GENRE_SEPARATOR) : undefined,
+    TmdbGenreMatch:
+      f.genreMode === 'or' && f.genres.length > 1 ? 'any' : undefined,
     Years: decade ? `${decade.from},${decade.to}` : undefined,
     MinCommunityRating: f.rating,
     TmdbMinVotes: f.votes,

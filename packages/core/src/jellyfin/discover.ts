@@ -58,6 +58,8 @@ export interface DiscoverRequest {
   /** Genre names, and Jellyfin genre ids from Discover's genre list. */
   genres: string[];
   genreIds: string[];
+  /** A title needs one of the genres rather than all of them. */
+  genresAny?: boolean;
   years: number[];
   minRating?: number;
   minVotes?: number;
@@ -129,7 +131,11 @@ export async function discoverFiltersFor(
     );
     if (!ids.length || ids.some((id) => id === undefined)) continue;
     matching.push(kind);
-    filters[kind] = { ...base, genres: ids as number[] };
+    filters[kind] = {
+      ...base,
+      genres: ids as number[],
+      ...(req.genresAny && ids.length > 1 && { genresAny: true }),
+    };
   }
   return { kinds: matching, filters };
 }

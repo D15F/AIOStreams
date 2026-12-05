@@ -582,6 +582,7 @@ export function DiscoverPage({
             total={pages.data?.pages.at(-1)?.TotalRecordCount}
             counting={pages.isFetching && !pages.isFetchingNextPage}
             set={(param, value) => setSearchParams({ [param]: value })}
+            update={setSearchParams}
             clear={clearTmdbFilters}
           />
         )}
