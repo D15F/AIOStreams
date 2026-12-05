@@ -2,6 +2,7 @@
 import {
   Addon,
   Manifest,
+  MetaPreview,
   StrictManifestResource,
   UserData,
 } from '../db/index.js';
@@ -28,7 +29,10 @@ import {
   resolvePlaybackSinks,
   type ResolvedPlaybackSink,
 } from '../watch-state/handoff/index.js';
-import { getCatalog as _getCatalog } from './catalog.js';
+import {
+  getCatalog as _getCatalog,
+  applyPosterModifications,
+} from './catalog.js';
 import {
   getStreams as _getStreams,
   getMeta as _getMeta,
@@ -121,6 +125,11 @@ export class AIOStreams {
 
   public getUserData(): UserData {
     return this.ctx.userData;
+  }
+
+  /** Runs this configuration's poster service over previews, as catalogs get it. */
+  public applyPosterService(items: MetaPreview[], type: string) {
+    return applyPosterModifications(this.ctx, items, type);
   }
 
   public getResources(): StrictManifestResource[] {

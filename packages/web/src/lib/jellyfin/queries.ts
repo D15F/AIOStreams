@@ -344,6 +344,35 @@ export function needsGenre(view: BaseItemDto | undefined): boolean {
   return extension?.aiostreams?.genreRequired === true;
 }
 
+/** The server's TMDB Discover library, which browses rather than heads Home. */
+export function isDiscoverView(view: BaseItemDto | undefined): boolean {
+  const extension = view as { aiostreams?: { discover?: boolean } };
+  return extension?.aiostreams?.discover === true;
+}
+
+/**
+ * An item listed from TMDB, whose page fills in from the meta addon with art
+ * of its own: it stands in for the page without its pictures, so they appear
+ * once rather than switching.
+ */
+function withoutListedArt(item: BaseItemDto): BaseItemDto {
+  const extension = item as { aiostreams?: { tmdbListed?: boolean } };
+  if (extension.aiostreams?.tmdbListed !== true) return item;
+  return {
+    ...item,
+    ImageTags: {},
+    BackdropImageTags: [],
+    ImageBlurHashes: {},
+    ParentBackdropImageTags: undefined,
+    ParentBackdropItemId: undefined,
+    ParentLogoImageTag: undefined,
+    ParentLogoItemId: undefined,
+    ParentThumbImageTag: undefined,
+    ParentThumbItemId: undefined,
+    SeriesPrimaryImageTag: undefined,
+  };
+}
+
 /**
  * The genre a library opens with: None where offered, which a catalog that
  * needs a genre reads as all of it, else the first when it needs one.
@@ -460,7 +489,7 @@ function listedItem(
     if (jf !== 'jf' || server !== base || user !== userId) continue;
     for (const list of listsIn(query.state.data)) {
       const found = list.find((entry) => (entry as BaseItemDto)?.Id === itemId);
-      if (found) return found as BaseItemDto;
+      if (found) return withoutListedArt(found as BaseItemDto);
     }
   }
   return undefined;

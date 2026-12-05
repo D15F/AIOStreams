@@ -32,9 +32,23 @@ export function buildDiscoverView(ctx: ItemBuildContext): JellyfinItem {
     ...baseItem(ctx, DISCOVER_VIEW_ID, 'Discover', 'UserView', true),
     CollectionType: 'mixed',
     DisplayPreferencesId: DISCOVER_VIEW_ID,
-    aiostreams: { exactTotal: true },
+    aiostreams: { discover: true, exactTotal: true },
     _aio: { descriptor: { k: 'discover' } },
   };
+}
+
+/**
+ * Marks items listed from TMDB: their page fills in from the meta addon, whose
+ * art may differ, so a client shouldn't stand the listing's art in for it.
+ */
+export function markTmdbListed(items: JellyfinItem[]): JellyfinItem[] {
+  return items.map((item) => ({
+    ...item,
+    aiostreams: {
+      ...(item.aiostreams as Record<string, unknown> | undefined),
+      tmdbListed: true,
+    },
+  }));
 }
 
 /**

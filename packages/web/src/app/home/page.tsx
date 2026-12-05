@@ -8,6 +8,7 @@ import { useMediaQuery } from '@aiostreams/ui/hooks/media-query';
 import { cn } from '@aiostreams/ui/core/styling';
 import { useSession } from '@/lib/jellyfin/session';
 import {
+  isDiscoverView,
   libraryTypes,
   needsGenre,
   mergeRows,
@@ -99,7 +100,8 @@ export function HomePage() {
   );
   const continueLoading = resume.isLoading || (mergeNextUp && nextUp.isLoading);
 
-  const all = views.data?.Items ?? [];
+  // Discover browses TMDB at large; Home stays the user's own catalogs.
+  const all = (views.data?.Items ?? []).filter((v) => !isDiscoverView(v));
   const noCatalogs = views.isSuccess && !all.length;
   const genreRequired = useFeature('genreRequired');
   const onHome = genreRequired ? all.filter((v) => !needsGenre(v)) : all;

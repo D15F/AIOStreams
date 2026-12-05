@@ -11,8 +11,14 @@ import type {
   TMDBTitle,
 } from '../metadata/tmdb.js';
 
-/** A meta addon that takes tmdb: ids, so every title keeps its TMDB id. */
-const engine = { canGetMeta: () => true } as unknown as AIOStreams;
+/**
+ * A meta addon that takes tmdb: ids, so every title keeps its TMDB id, and no
+ * poster service.
+ */
+const engine = {
+  canGetMeta: () => true,
+  applyPosterService: async (items: unknown[]) => items,
+} as unknown as AIOStreams;
 
 /**
  * A TMDB whose list for each kind is `total` titles numbered from 0, most

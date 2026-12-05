@@ -8,6 +8,7 @@ import {
   suggestTitles,
   filmographyPage,
   discoverPage,
+  markTmdbListed,
   type DiscoverKind,
   tmdbFor,
   findPerson,
@@ -563,7 +564,9 @@ async function handleItems(
       return;
     }
     const page = await discoverPage(engine, tmdb, { kinds, startIndex, limit });
-    const items = await itemsFromPreviews(ctx, page.previews, { parentId });
+    const items = markTmdbListed(
+      await itemsFromPreviews(ctx, page.previews, { parentId })
+    );
     send(req, res, excludeTypes(req, items), page.total, startIndex);
     return;
   }

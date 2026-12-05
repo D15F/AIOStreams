@@ -75,7 +75,18 @@ export async function titlePreviews(
       })
     )
   );
-  return previews.filter((p): p is MetaPreview => !!p);
+  const found = previews.filter((p): p is MetaPreview => !!p);
+  // The user's poster service, as their catalogs get, so a card shows the
+  // poster its page will. Previews are updated in place, keeping their order.
+  await Promise.all(
+    (['movie', 'series'] as const).map((type) =>
+      engine.applyPosterService(
+        found.filter((p) => p.type === type),
+        type
+      )
+    )
+  );
+  return found;
 }
 
 /**
