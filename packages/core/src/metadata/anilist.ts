@@ -192,3 +192,95 @@ export function parsePage(json: unknown): AniListPage {
     hasNextPage: pageInfo.hasNextPage ?? false,
   };
 }
+
+const LIST_CACHE_TTL = 24 * 60 * 60; // 1 day, AniList's genres and tags rarely change
+const listCache = Cache.getInstance<string, AniListTag[] | string[]>(
+  'anilist_lists'
+);
+
+export interface AniListTag {
+  name: string;
+  category: string;
+  /** Explicit: shown only with adult titles on. */
+  adult: boolean;
+}
+
+const ListsSchema = z.object({
+  data: z.object({
+    GenreCollection: z.array(z.string()),
+    MediaTagCollection: z.array(
+      z.looseObject({
+        name: z.string(),
+        category: z.string().nullable().optional(),
+        isAdult: z.boolean().nullable().optional(),
+      })
+    ),
+  }),
+});
+
+async function fetchLists(): Promise<{ genres: string[]; tags: AniListTag[] }> {
+  await anilistRateLimit();
+  const response = await makeRequest(ANILIST_URL, {
+    method: 'POST',
+    timeout: 10000,
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      query:
+        'query { GenreCollection MediaTagCollection { name category isAdult } }',
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`AniList request failed: ${response.status}`);
+  }
+  const { GenreCollection, MediaTagCollection } = ListsSchema.parse(
+    await response.json()
+  ).data;
+  return {
+    genres: GenreCollection,
+    tags: MediaTagCollection.map((t) => ({
+      name: t.name,
+      category: t.category ?? '',
+      adult: t.isAdult ?? false,
+    })),
+  };
+}
+
+async function lists() {
+  const [genres, tags] = await Promise.all([
+    listCache.get('genres') as Promise<string[] | undefined>,
+    listCache.get('tags') as Promise<AniListTag[] | undefined>,
+  ]);
+  if (genres && tags) return { genres, tags };
+  const fresh = await fetchLists();
+  await Promise.all([
+    listCache.set('genres', fresh.genres, LIST_CACHE_TTL),
+    listCache.set('tags', fresh.tags, LIST_CACHE_TTL),
+  ]);
+  return fresh;
+}
+
+/** AniList's genres, leaving out the explicit one unless adult titles are on. */
+export async function anilistGenres(adult = false): Promise<string[]> {
+  const { genres } = await lists();
+  return adult ? genres : genres.filter((g) => g !== 'Hentai');
+}
+
+/** AniList's tags whose name contains `query`, at most `limit`, explicit ones only with adult titles on. */
+export async function searchAnilistTags(
+  query: string,
+  adult = false,
+  limit = 10
+): Promise<AniListTag[]> {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const { tags } = await lists();
+  return tags
+    .filter((t) => (adult || !t.adult) && t.name.toLowerCase().includes(q))
+    .sort(
+      (a, b) =>
+        Number(b.name.toLowerCase().startsWith(q)) -
+          Number(a.name.toLowerCase().startsWith(q)) ||
+        a.name.localeCompare(b.name)
+    )
+    .slice(0, limit);
+}

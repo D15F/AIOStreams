@@ -8,6 +8,10 @@ import {
   suggestTitles,
   filmographyPage,
   discoverFiltersFor,
+  animeDiscoverPage,
+  anilistGenres,
+  searchAnilistTags,
+  type AniListFilters,
   discoverGenres,
   discoverPage,
   markTmdbListed,
@@ -100,6 +104,37 @@ function isKodi(ctx: JellyfinRequestContext): boolean {
 function typeFilter(req: Request): Set<string> | null {
   const types = qlist(req, 'IncludeItemTypes').map((t) => t.toLowerCase());
   return types.length ? new Set(types) : null;
+}
+
+const ANIME_SEASONS = new Set(['WINTER', 'SPRING', 'SUMMER', 'FALL']);
+const ANIME_FORMATS = new Set([
+  'TV',
+  'TV_SHORT',
+  'MOVIE',
+  'SPECIAL',
+  'OVA',
+  'ONA',
+  'MUSIC',
+]);
+
+/** Discover's anime filters off the query; unknown values are left out. */
+function animeFilters(req: Request): AniListFilters {
+  const season = qs(req, 'AnimeSeason')?.toUpperCase();
+  return {
+    genres: qlist(req, 'AnimeGenres'),
+    tags: qlist(req, 'AnimeTags'),
+    minTagRank: wholeNumber(qs(req, 'AnimeTagRank')),
+    season:
+      season && ANIME_SEASONS.has(season)
+        ? (season as AniListFilters['season'])
+        : undefined,
+    seasonYear: wholeNumber(qs(req, 'AnimeYear')),
+    formats: qlist(req, 'AnimeFormats')
+      .map((f) => f.toUpperCase())
+      .filter((f) => ANIME_FORMATS.has(f)) as AniListFilters['formats'],
+    adult: qb(req, 'AnimeAdult') === true,
+    hideMature: qb(req, 'AnimeHideMature') === true,
+  };
 }
 
 /** An ISO 3166-1 alpha-2 region, such as GB; undefined for anything else. */
@@ -394,11 +429,16 @@ export function send(
   res: Response,
   items: JellyfinItem[],
   total?: number,
-  startIndex = 0
+  startIndex = 0,
+  /** Fields of our own beside Jellyfin's, which other clients ignore. */
+  extra?: Record<string, unknown>
 ) {
   if (req.jf) rememberListMarkers(req.jf, items);
   const out = items.map(stripInternal);
-  res.json(listResult(out, wantsTotal(req) ? total : out.length, startIndex));
+  res.json({
+    ...listResult(out, wantsTotal(req) ? total : out.length, startIndex),
+    ...extra,
+  });
 }
 
 function untilClosed(res: Response): AbortSignal {
@@ -567,6 +607,32 @@ async function handleItems(
       genre,
     });
     send(req, res, await channelListItems(ctx, channels), total, startIndex);
+    return;
+  }
+
+  if (pd?.k === 'discover' && qs(req, 'DiscoverSource') === 'anime') {
+    if (!showsDiscover(ctx)) {
+      send(req, res, [], 0, startIndex);
+      return;
+    }
+    const page = await animeDiscoverPage(engine, {
+      filters: animeFilters(req),
+      startIndex,
+      limit,
+    });
+    const items = markTmdbListed(
+      await itemsFromPreviews(ctx, page.previews, { parentId })
+    );
+    const known = page.total !== undefined;
+    // An unknown total stays one past this page, so paging goes on.
+    send(
+      req,
+      res,
+      applyUserFilters(req, items),
+      page.total ?? startIndex + limit + 1,
+      startIndex,
+      { TotalRecordCountKnown: known }
+    );
     return;
   }
 
@@ -1664,6 +1730,35 @@ router.get(
         Name: p.name,
       }))
     );
+  })
+);
+
+/** AniList's genres, for Discover's anime genre picker. */
+router.get(
+  '/AIOStreams/Discover/AnimeGenres',
+  jf(async (req, res, ctx) => {
+    if (!showsDiscover(ctx)) {
+      res.json([]);
+      return;
+    }
+    res.json(await anilistGenres(qb(req, 'Adult') === true).catch(() => []));
+  })
+);
+
+/** AniList tags matching a search, for Discover's anime tag picker. */
+router.get(
+  '/AIOStreams/Discover/AnimeTags',
+  jf(async (req, res, ctx) => {
+    const query = qs(req, 'Query')?.trim() ?? '';
+    if (!showsDiscover(ctx) || query.length < 2) {
+      res.json([]);
+      return;
+    }
+    const tags = await searchAnilistTags(
+      query,
+      qb(req, 'Adult') === true
+    ).catch(() => []);
+    res.json(tags.map((t) => ({ Name: t.name, Category: t.category })));
   })
 );
 

@@ -9,6 +9,14 @@ import {
   type AniListPage,
 } from '../metadata/anilist.js';
 
+export {
+  anilistGenres,
+  searchAnilistTags,
+  type AniListFilters,
+  type AniListFormat,
+  type AniListSeason,
+} from '../metadata/anilist.js';
+
 /**
  * How deep a list is walked: past this many AniList pages a request stops
  * rather than spend the server's AniList budget (25 a minute) on one scroll.
@@ -128,6 +136,9 @@ export async function animeDiscoverPage(
     }
   }
 
+  // Past the depth limit the list ends where it got to, rather than paging
+  // on through nothing.
+  if (shows.length < want) ended = true;
   const previews = shows.slice(q.startIndex, want);
   // The user's poster service, as for TMDB titles; AniList covers stay where
   // it has none.
