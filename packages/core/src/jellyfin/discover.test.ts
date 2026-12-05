@@ -12,11 +12,13 @@ import type {
 } from '../metadata/tmdb.js';
 
 /**
- * A meta addon that takes tmdb: ids, so every title keeps its TMDB id, and no
+ * Addons that take only tmdb: ids, so every title keeps its TMDB id, and no
  * poster service.
  */
 const engine = {
-  canGetMeta: () => true,
+  canGetMeta: (_type: string, id: string) => id.startsWith('tmdb:'),
+  streamAddonCount: (_type: string, id: string) =>
+    id.startsWith('tmdb:') ? 1 : 0,
   applyPosterService: async (items: unknown[]) => items,
 } as unknown as AIOStreams;
 

@@ -30,9 +30,53 @@ export function isoDate(date: string | undefined): string | undefined {
 }
 
 /**
- * TMDB titles as catalog entries under ids this configuration can open: TMDB's
- * own where a meta addon takes them, else the IMDb id. One nothing opens is
- * left out.
+ * The id a TMDB title is opened under, or undefined when nothing here opens it.
+ *
+ * A movie's id is also what its streams are asked for under, so it goes as
+ * tmdb: only when that reaches more stream addons than the IMDb id; addons
+ * that declare no id prefixes count for both, and every one reads IMDb ids.
+ * A show's streams follow its episodes' ids from the meta addon, so it goes as
+ * whichever id a meta addon takes first: IMDb, then TVDB, then TMDB.
+ */
+export async function handOffId(
+  engine: AIOStreams,
+  tmdb: TMDBMetadata,
+  title: Pick<TMDBTitle, 'mediaType' | 'tmdbId'>
+): Promise<string | undefined> {
+  const type = title.mediaType === 'movie' ? 'movie' : 'series';
+  const tmdbId = `tmdb:${title.tmdbId}`;
+  const imdbId = async () =>
+    IdMappingDataset.getInstance().imdbIdFor(type, 'tmdb', title.tmdbId) ??
+    (await tmdb
+      .getImdbId(title.mediaType, title.tmdbId)
+      .catch(() => undefined));
+
+  if (type === 'movie') {
+    const tmdbOpens = engine.canGetMeta(type, tmdbId);
+    if (
+      tmdbOpens &&
+      engine.streamAddonCount(type, tmdbId) >
+        engine.streamAddonCount(type, 'tt0')
+    )
+      return tmdbId;
+    const imdb = engine.canGetMeta(type, 'tt0') ? await imdbId() : undefined;
+    return imdb ?? (tmdbOpens ? tmdbId : undefined);
+  }
+
+  if (engine.canGetMeta(type, 'tt0')) {
+    const imdb = await imdbId();
+    if (imdb) return imdb;
+  }
+  if (engine.canGetMeta(type, 'tvdb:0')) {
+    const tvdb = await tmdb.getTvdbId(title.tmdbId).catch(() => undefined);
+    if (tvdb) return `tvdb:${tvdb}`;
+  }
+  return engine.canGetMeta(type, tmdbId) ? tmdbId : undefined;
+}
+
+/**
+ * TMDB titles as catalog entries under ids this configuration can open (see
+ * handOffId). One nothing opens is left out.
  */
 export async function titlePreviews(
   engine: AIOStreams,
@@ -44,19 +88,7 @@ export async function titlePreviews(
     titles.map((title) =>
       pool(async (): Promise<MetaPreview | null> => {
         const type = title.mediaType === 'movie' ? 'movie' : 'series';
-        let id: string | undefined = `tmdb:${title.tmdbId}`;
-        if (!engine.canGetMeta(type, id)) {
-          id = engine.canGetMeta(type, 'tt0')
-            ? (IdMappingDataset.getInstance().imdbIdFor(
-                type,
-                'tmdb',
-                title.tmdbId
-              ) ??
-              (await tmdb
-                .getImdbId(title.mediaType, title.tmdbId)
-                .catch(() => undefined)))
-            : undefined;
-        }
+        const id = await handOffId(engine, tmdb, title);
         if (!id) return null;
         return {
           id,

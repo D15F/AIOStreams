@@ -232,6 +232,7 @@ const PersonDetailsSchema = z.looseObject({
 
 const ExternalIdsSchema = z.looseObject({
   imdb_id: z.string().nullable().optional(),
+  tvdb_id: z.number().nullable().optional(),
 });
 
 const TitleListSchema = z.object({
@@ -347,6 +348,8 @@ export class TMDBMetadata {
     Cache.getInstance<string, string>('tmdb_imdb_id');
   private static readonly discoverCache: Cache<string, TMDBDiscoverPage> =
     Cache.getInstance<string, TMDBDiscoverPage>('tmdb_discover');
+  private static readonly tvdbIdCache: Cache<string, string> =
+    Cache.getInstance<string, string>('tmdb_tvdb_id');
   public constructor(auth?: { accessToken?: string; apiKey?: string }) {
     if (
       !auth?.accessToken &&
@@ -1024,6 +1027,19 @@ export class TMDBMetadata {
       : undefined;
     await TMDBMetadata.imdbIdCache.set(key, imdbId ?? '', ID_CACHE_TTL);
     return imdbId;
+  }
+
+  /** The TVDB id of a show, for meta addons that resolve shows through TVDB. */
+  public async getTvdbId(tmdbId: number): Promise<number | undefined> {
+    const key = `tv:${tmdbId}`;
+    const cached = await TMDBMetadata.tvdbIdCache.get(key);
+    if (cached !== undefined) return Number(cached) || undefined;
+    const json = await this.getJson(`/tv/${tmdbId}/external_ids`);
+    const tvdbId = json
+      ? (ExternalIdsSchema.parse(json).tvdb_id ?? undefined)
+      : undefined;
+    await TMDBMetadata.tvdbIdCache.set(key, String(tvdbId ?? ''), ID_CACHE_TTL);
+    return tvdbId;
   }
 
   public async validateAuthorisation() {

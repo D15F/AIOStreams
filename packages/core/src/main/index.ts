@@ -36,6 +36,7 @@ import {
 import {
   getStreams as _getStreams,
   getMeta as _getMeta,
+  getAddonsForResource,
   getMetaCandidates,
   getSubtitles as _getSubtitles,
   getAddonCatalog as _getAddonCatalog,
@@ -135,6 +136,12 @@ export class AIOStreams {
   public getResources(): StrictManifestResource[] {
     this.checkInitialised();
     return this.ctx.finalResources;
+  }
+
+  /** How many addons in this configuration would be asked for streams for this id. */
+  public streamAddonCount(type: string, id: string): number {
+    this.checkInitialised();
+    return getAddonsForResource(this.ctx, 'stream', type, id).length;
   }
 
   /** Whether any addon in this configuration could answer a meta request. */
