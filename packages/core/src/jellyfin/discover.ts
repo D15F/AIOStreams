@@ -83,7 +83,7 @@ export async function discoverFiltersFor(
       yearTo: Math.max(...req.years),
     }),
     ...(req.minRating && { minRating: req.minRating }),
-    ...(req.minVotes && { minVotes: req.minVotes }),
+    ...(req.minVotes !== undefined && { minVotes: req.minVotes }),
     ...(req.language && { language: req.language }),
     ...(req.keywords.length && { keywords: req.keywords }),
   };

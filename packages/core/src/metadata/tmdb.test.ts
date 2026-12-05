@@ -107,6 +107,7 @@ describe('TMDBMetadata.discover', () => {
         sort_by: 'popularity.desc',
         with_genres: '27',
         with_original_language: 'ja',
+        'vote_count.gte': '100',
         page: '1',
       },
     ]);

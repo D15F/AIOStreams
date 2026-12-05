@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { discoverParams, RATING_VOTE_FLOOR } from './tmdb-discover.js';
+import { discoverParams, DEFAULT_VOTE_FLOOR } from './tmdb-discover.js';
 
 const TODAY = '2026-12-05';
 
 describe('discoverParams', () => {
-  it('asks for TMDB’s own list when nothing is filtered', () => {
+  it('lists by popularity over titles with enough votes', () => {
     assert.deepEqual(discoverParams('tv', {}, TODAY), {
       sort_by: 'popularity.desc',
+      'vote_count.gte': String(DEFAULT_VOTE_FLOOR),
     });
+  });
+
+  it('drops the vote floor when asked to', () => {
+    assert.equal(
+      discoverParams('movie', { minVotes: 0 }, TODAY)['vote_count.gte'],
+      undefined
+    );
   });
 
   it('needs every genre and keyword', () => {
@@ -45,7 +53,7 @@ describe('discoverParams', () => {
   it('counts a rating only over enough votes', () => {
     const params = discoverParams('movie', { minRating: 7 }, TODAY);
     assert.equal(params['vote_average.gte'], '7');
-    assert.equal(params['vote_count.gte'], String(RATING_VOTE_FLOOR));
+    assert.equal(params['vote_count.gte'], String(DEFAULT_VOTE_FLOOR));
   });
 
   it('keeps a vote floor that was set', () => {

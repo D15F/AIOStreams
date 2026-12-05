@@ -170,6 +170,14 @@ describe('discoverFiltersFor', () => {
     });
   });
 
+  it('keeps a vote floor of 0, which turns the floor off', async () => {
+    const out = await discoverFiltersFor(tmdb, ['movie'], {
+      ...none,
+      minVotes: 0,
+    });
+    assert.equal(out.filters.movie?.minVotes, 0);
+  });
+
   it('reads a genre id from the list it was picked from', async () => {
     const out = await discoverFiltersFor(tmdb, ['tv'], {
       ...none,

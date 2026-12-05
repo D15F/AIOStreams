@@ -18,15 +18,18 @@ export interface DiscoverFilters {
 }
 
 /**
- * The fewest votes a rating floor counts, unless a floor of its own is set:
- * without one, "7+" fills with titles one person rated 10.
+ * The fewest votes a listed title has, unless `minVotes` says otherwise.
+ * TMDB's popularity rewards fresh activity, so without a floor a filtered list
+ * fills with releases almost nobody has rated, and the popular list leads with
+ * films not out yet; it also keeps "7+" from meaning one person's 10.
  */
-export const RATING_VOTE_FLOOR = 50;
+export const DEFAULT_VOTE_FLOOR = 100;
 
 /**
- * TMDB Discover parameters for one kind's list, sorted by popularity. With no
- * filters, the list is TMDB's own. `today` (YYYY-MM-DD) caps a year range so
- * "this year" leaves out titles not out yet.
+ * TMDB Discover parameters for one kind's list, sorted by popularity, over
+ * titles with at least DEFAULT_VOTE_FLOOR votes unless `minVotes` is set (0
+ * for none). `today` (YYYY-MM-DD) caps a year range so "this year" leaves out
+ * titles not out yet.
  */
 export function discoverParams(
   kind: 'movie' | 'tv',
@@ -47,11 +50,8 @@ export function discoverParams(
     params[`${date}.lte`] = end < today ? end : today;
   }
 
-  if (filters.minRating) {
-    params['vote_average.gte'] = String(filters.minRating);
-    params['vote_count.gte'] = String(filters.minVotes ?? RATING_VOTE_FLOOR);
-  } else if (filters.minVotes) {
-    params['vote_count.gte'] = String(filters.minVotes);
-  }
+  if (filters.minRating) params['vote_average.gte'] = String(filters.minRating);
+  const votes = filters.minVotes ?? DEFAULT_VOTE_FLOOR;
+  if (votes > 0) params['vote_count.gte'] = String(votes);
   return params;
 }

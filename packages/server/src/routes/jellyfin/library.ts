@@ -102,6 +102,11 @@ function typeFilter(req: Request): Set<string> | null {
   return types.length ? new Set(types) : null;
 }
 
+function wholeNumber(value: string | undefined): number | undefined {
+  const n = Number(value);
+  return value && Number.isInteger(n) && n >= 0 ? n : undefined;
+}
+
 /** Discover's kinds for IncludeItemTypes; null when it names neither. */
 function discoverKinds(types: Set<string> | null): DiscoverKind[] | null {
   if (!types) return null;
@@ -571,7 +576,8 @@ async function handleItems(
       genreIds,
       years: qlist(req, 'Years').map(Number).filter(Number.isInteger),
       minRating: Number(qs(req, 'MinCommunityRating')) || undefined,
-      minVotes: Number(qs(req, 'TmdbMinVotes')) || undefined,
+      // 0 is a choice here: no vote floor at all.
+      minVotes: wholeNumber(qs(req, 'TmdbMinVotes')),
       language: qs(req, 'TmdbLanguage')?.toLowerCase() || undefined,
       keywords: qlist(req, 'TmdbKeywords').map(Number).filter(Number.isInteger),
     });
