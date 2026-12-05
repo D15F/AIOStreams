@@ -63,6 +63,8 @@ export interface DiscoverRequest {
   minVotes?: number;
   language?: string;
   keywords: number[];
+  /** A title needs one of the keywords rather than all of them. */
+  keywordsAny?: boolean;
 }
 
 /**
@@ -85,7 +87,10 @@ export async function discoverFiltersFor(
     ...(req.minRating && { minRating: req.minRating }),
     ...(req.minVotes !== undefined && { minVotes: req.minVotes }),
     ...(req.language && { language: req.language }),
-    ...(req.keywords.length && { keywords: req.keywords }),
+    ...(req.keywords.length && {
+      keywords: req.keywords,
+      ...(req.keywordsAny && { keywordsAny: true }),
+    }),
   };
   if (!req.genres.length && !req.genreIds.length) {
     return {

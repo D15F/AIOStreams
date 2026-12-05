@@ -362,6 +362,24 @@ export function needsGenre(view: BaseItemDto | undefined): boolean {
   return extension?.aiostreams?.genreRequired === true;
 }
 
+/** TMDB keywords matching a search, for Discover's keyword picker. */
+export function useKeywordSearch(query: string) {
+  const { client } = useSession();
+  const key = useKey();
+  const q = query.trim();
+  return useQuery({
+    queryKey: [...key, 'discover-keywords', q.toLowerCase()],
+    queryFn: () =>
+      client.get<{ Id: number; Name: string }[]>(
+        '/AIOStreams/Discover/Keywords',
+        { Query: q }
+      ),
+    enabled: q.length >= 2,
+    staleTime: 60 * 60_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** A library whose TotalRecordCount is exact from its first page. */
 export function hasExactTotal(view: BaseItemDto | undefined): boolean {
   const extension = view as { aiostreams?: { exactTotal?: boolean } };

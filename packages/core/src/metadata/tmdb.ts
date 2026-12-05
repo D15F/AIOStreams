@@ -38,6 +38,9 @@ const PERSON_CACHE_TTL = 3 * 24 * 60 * 60; // 3 days, credits grow
 const RECOMMENDATION_CACHE_TTL = 24 * 60 * 60; // 1 day
 const DISCOVER_CACHE_TTL = 60 * 60; // 1 hour, popularity shifts through the day
 const GENRE_CACHE_TTL = 24 * 60 * 60; // 1 day, TMDB's genres rarely change
+const KEYWORD_SEARCH_CACHE_TTL = 6 * 60 * 60; // 6 hours
+/** Keyword search shows this many: TMDB gives no usage count to rank by. */
+const KEYWORD_SEARCH_LIMIT = 10;
 // TMDB serves at most 500 pages of 20 results, whatever total_results says.
 const DISCOVER_MAX_RESULTS = 500 * 20;
 // TMDB allows about 50 requests a second per IP, shared with anything else on
@@ -51,6 +54,14 @@ const GenreSchema = z.object({
 });
 
 const GenreListSchema = z.object({ genres: z.array(GenreSchema) });
+
+const KeywordSearchSchema = z.object({
+  results: z.array(z.object({ id: z.number(), name: z.string() })),
+});
+
+export type TMDBKeyword = z.infer<
+  typeof KeywordSearchSchema
+>['results'][number];
 
 export type TMDBGenre = z.infer<typeof GenreSchema>;
 
@@ -358,6 +369,8 @@ export class TMDBMetadata {
     Cache.getInstance<string, string>('tmdb_tvdb_id');
   private static readonly genreListCache: Cache<string, TMDBGenre[]> =
     Cache.getInstance<string, TMDBGenre[]>('tmdb_genre_list');
+  private static readonly keywordSearchCache: Cache<string, TMDBKeyword[]> =
+    Cache.getInstance<string, TMDBKeyword[]>('tmdb_keyword_search');
   public constructor(auth?: { accessToken?: string; apiKey?: string }) {
     if (
       !auth?.accessToken &&
@@ -546,8 +559,7 @@ export class TMDBMetadata {
     let releaseDate: string | undefined;
     let yearEnd: string | undefined;
     let seasons:
-      | Array<{ season_number: number; episode_count: number }>
-      | undefined;
+      Array<{ season_number: number; episode_count: number }> | undefined;
     let allTitles: MetadataTitle[] = [];
     let originalLanguage: string | undefined;
     let country: string | undefined;
@@ -984,6 +996,30 @@ export class TMDBMetadata {
       () => this.fetchDiscoverPage(mediaType, params),
       `${mediaType}?${new URLSearchParams(params)}`,
       DISCOVER_CACHE_TTL
+    );
+  }
+
+  /**
+   * TMDB keywords matching a search, an exact name first. Keywords are one
+   * list across movies and shows.
+   */
+  public async searchKeywords(query: string): Promise<TMDBKeyword[]> {
+    const key = query.trim().toLowerCase();
+    if (!key) return [];
+    return TMDBMetadata.keywordSearchCache.wrap(
+      async () => {
+        const json = await this.getJson('/search/keyword', { query: key });
+        const results = json ? KeywordSearchSchema.parse(json).results : [];
+        return results
+          .sort(
+            (a, b) =>
+              Number(b.name.toLowerCase() === key) -
+              Number(a.name.toLowerCase() === key)
+          )
+          .slice(0, KEYWORD_SEARCH_LIMIT);
+      },
+      key,
+      KEYWORD_SEARCH_CACHE_TTL
     );
   }
 

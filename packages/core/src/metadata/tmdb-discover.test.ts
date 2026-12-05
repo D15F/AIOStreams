@@ -69,6 +69,14 @@ describe('discoverParams', () => {
     );
   });
 
+  it('needs one keyword of several when matching any', () => {
+    assert.equal(
+      discoverParams('tv', { keywords: [1, 2], keywordsAny: true }, TODAY)
+        .with_keywords,
+      '1|2'
+    );
+  });
+
   it('filters by original language', () => {
     assert.equal(
       discoverParams('tv', { language: 'ja' }, TODAY).with_original_language,

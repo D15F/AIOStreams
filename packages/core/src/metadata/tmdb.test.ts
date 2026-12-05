@@ -122,6 +122,35 @@ describe('TMDBMetadata.discover', () => {
   });
 });
 
+describe('TMDBMetadata.searchKeywords', () => {
+  before(async () => {
+    mock.method(SettingsRepository, 'getAll', async () => []);
+    mock.method(SettingsRepository, 'getVersion', async () => 0);
+    await settingsStore.initialise();
+  });
+
+  it('puts the exact name first and asks TMDB once per search', async () => {
+    await TMDBMetadata['keywordSearchCache'].clear();
+    const tmdb = new TMDBMetadata({ accessToken: 'test', apiKey: 'test' });
+    const getJson = mock.method(tmdb as any, 'getJson', async () => ({
+      results: [
+        { id: 2, name: 'heist gone wrong' },
+        { id: 1, name: 'Heist' },
+      ],
+    }));
+
+    const found = await tmdb.searchKeywords(' Heist ');
+    await tmdb.searchKeywords('heist');
+
+    assert.deepEqual(
+      found.map((k) => k.id),
+      [1, 2]
+    );
+    assert.equal(getJson.mock.callCount(), 1);
+    assert.deepEqual(await tmdb.searchKeywords('   '), []);
+  });
+});
+
 describe('TMDBMetadata.getGenres', () => {
   before(async () => {
     mock.method(SettingsRepository, 'getAll', async () => []);

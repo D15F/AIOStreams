@@ -580,6 +580,7 @@ async function handleItems(
       minVotes: wholeNumber(qs(req, 'TmdbMinVotes')),
       language: qs(req, 'TmdbLanguage')?.toLowerCase() || undefined,
       keywords: qlist(req, 'TmdbKeywords').map(Number).filter(Number.isInteger),
+      keywordsAny: qs(req, 'TmdbKeywordMatch')?.toLowerCase() === 'any',
     });
     if (!kinds.length) {
       send(req, res, [], 0, startIndex);
@@ -1635,6 +1636,21 @@ async function genreEntries(ctx: JellyfinRequestContext, req: Request) {
   }
   return out;
 }
+
+/** TMDB keywords for Discover's keyword picker. */
+router.get(
+  '/AIOStreams/Discover/Keywords',
+  jf(async (req, res, ctx) => {
+    const tmdb = showsDiscover(ctx) ? tmdbFor(ctx.userData) : null;
+    const query = qs(req, 'Query')?.trim() ?? '';
+    if (!tmdb || query.length < 2) {
+      res.json([]);
+      return;
+    }
+    const keywords = await tmdb.searchKeywords(query).catch(() => []);
+    res.json(keywords.map((k) => ({ Id: k.id, Name: k.name })));
+  })
+);
 
 router.get(
   '/Genres',

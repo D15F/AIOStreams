@@ -13,8 +13,9 @@ export interface DiscoverFilters {
   minVotes?: number;
   /** ISO 639-1 original language, such as `ja`. */
   language?: string;
-  /** TMDB keyword ids; a title must have all of them. */
+  /** TMDB keyword ids; a title must have all of them, or with `keywordsAny` one. */
   keywords?: number[];
+  keywordsAny?: boolean;
 }
 
 /**
@@ -40,8 +41,11 @@ export function discoverParams(
   const date = kind === 'movie' ? 'primary_release_date' : 'first_air_date';
 
   if (filters.genres?.length) params.with_genres = filters.genres.join(',');
+  // TMDB reads a comma as "and" and a pipe as "or".
   if (filters.keywords?.length)
-    params.with_keywords = filters.keywords.join(',');
+    params.with_keywords = filters.keywords.join(
+      filters.keywordsAny ? '|' : ','
+    );
   if (filters.language) params.with_original_language = filters.language;
 
   if (filters.yearFrom) params[`${date}.gte`] = `${filters.yearFrom}-01-01`;

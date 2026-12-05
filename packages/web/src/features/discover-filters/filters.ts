@@ -15,10 +15,45 @@ export interface DiscoverFilterState {
   votes?: string;
   /** An ISO 639-1 code from LANGUAGES. */
   lang?: string;
+  /** TMDB keywords, kept with their names so pills need no lookup. */
+  keywords: { id: number; name: string }[];
+  /** A title needs one keyword rather than all of them. */
+  keywordsAny: boolean;
 }
 
 /** The address parameters filters live in, so "Clear all" knows them all. */
-export const FILTER_PARAMS = ['genres', 'years', 'rating', 'votes', 'lang'];
+export const FILTER_PARAMS = [
+  'genres',
+  'years',
+  'rating',
+  'votes',
+  'lang',
+  'kw',
+  'kwany',
+];
+
+/** Between a keyword's id and name in the address. */
+const KEYWORD_NAME = '~';
+
+/** The address form of picked keywords: id~name, separated as genres are. */
+export function keywordParam(
+  keywords: { id: number; name: string }[]
+): string | undefined {
+  return keywords.length
+    ? keywords
+        .map((k) => `${k.id}${KEYWORD_NAME}${k.name.replace(/[|~]/g, ' ')}`)
+        .join(GENRE_SEPARATOR)
+    : undefined;
+}
+
+function readKeywords(value: string | undefined) {
+  return (value ?? '').split(GENRE_SEPARATOR).flatMap((part) => {
+    const at = part.indexOf(KEYWORD_NAME);
+    const id = Number(at < 0 ? part : part.slice(0, at));
+    if (!Number.isInteger(id) || id <= 0) return [];
+    return [{ id, name: at < 0 ? String(id) : part.slice(at + 1) }];
+  });
+}
 
 export const GENRE_SEPARATOR = '|';
 
@@ -78,6 +113,8 @@ export function readFilters(
     rating: RATINGS.includes(get('rating') ?? '') ? get('rating') : undefined,
     votes: get('votes'),
     lang: get('lang'),
+    keywords: readKeywords(get('kw')),
+    keywordsAny: get('kwany') === '1',
   };
 }
 
@@ -93,6 +130,11 @@ export function toQuery(
     MinCommunityRating: f.rating,
     TmdbMinVotes: f.votes,
     TmdbLanguage: f.lang,
+    TmdbKeywords: f.keywords.length
+      ? f.keywords.map((k) => k.id).join(',')
+      : undefined,
+    TmdbKeywordMatch:
+      f.keywordsAny && f.keywords.length > 1 ? 'any' : undefined,
   };
 }
 
@@ -107,6 +149,14 @@ export function activePills(
     param: 'genres',
     value: f.genres.filter((other) => other !== g).join(GENRE_SEPARATOR),
   }));
+  for (const k of f.keywords)
+    pills.push({
+      key: `kw:${k.id}`,
+      label: k.name,
+      param: 'kw',
+      value:
+        keywordParam(f.keywords.filter((other) => other.id !== k.id)) ?? '',
+    });
   const decade = decades(now).find((d) => d.id === f.years);
   if (decade)
     pills.push({
