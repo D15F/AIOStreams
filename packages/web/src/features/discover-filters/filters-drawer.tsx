@@ -168,7 +168,7 @@ function KeywordPicker({
   );
 }
 
-/** The region's streaming services, as one dropdown that takes several. */
+/** The region's streaming services, as a dropdown picking one. */
 function ProviderPicker({
   kind,
   filters,
@@ -212,19 +212,19 @@ function ProviderPicker({
         aria-label={t`Streaming services`}
         placeholder={t`Any service`}
         emptyMessage={t`Nothing matches.`}
-        multiple
-        maxDisplayedItems={3}
+        keepOpenOnSelect={false}
         options={options.map((o) => ({
           value: String(o.id),
           label: o.name,
           textValue: o.name,
         }))}
-        value={filters.providers.map((p) => String(p.id))}
+        value={filters.providers.slice(0, 1).map((p) => String(p.id))}
         onValueChange={(ids) =>
           set(
             'prov',
             namedParam(
-              ids.flatMap((id) => {
+              // One at a time: the newest pick replaces the one before.
+              ids.slice(-1).flatMap((id) => {
                 const o = options.find((x) => String(x.id) === id);
                 return o ? [o] : [];
               })
@@ -233,9 +233,7 @@ function ProviderPicker({
         }
       />
       <p className="text-xs text-[--muted]">
-        <Trans>
-          Titles on any of the services picked, to stream in your region.
-        </Trans>
+        <Trans>Titles you can stream on it in your region.</Trans>
       </p>
     </section>
   );
