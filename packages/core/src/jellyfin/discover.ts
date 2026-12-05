@@ -4,7 +4,7 @@ import type { TMDBMetadata, TMDBTitle } from '../metadata/tmdb.js';
 import type { DiscoverFilters } from '../metadata/tmdb-discover.js';
 import { baseItem } from './dto.js';
 import type { ItemBuildContext } from './dto.js';
-import { DISCOVER_VIEW_ID } from './ids.js';
+import { DISCOVER_VIEW_ID, genreId, hyphenless } from './ids.js';
 import { titlePreviews } from './tmdb-titles.js';
 import type { JellyfinItem } from './types.js';
 
@@ -21,6 +21,105 @@ export interface DiscoverQuery {
   limit: number;
   /** Each kind's filters, as TMDB's genre ids differ between them. */
   filters?: Partial<Record<DiscoverKind, DiscoverFilters>>;
+}
+
+/** The catalog id Discover's genres are listed under. */
+export const DISCOVER_GENRE_CATALOG = 'discover';
+
+export function stremioTypeOf(kind: DiscoverKind): 'movie' | 'series' {
+  return kind === 'movie' ? 'movie' : 'series';
+}
+
+/** TMDB's genres for each kind, as the Jellyfin genre list shows them. */
+export async function discoverGenres(
+  tmdb: TMDBMetadata,
+  kinds: DiscoverKind[]
+): Promise<{ type: 'movie' | 'series'; catalogId: string; genre: string }[]> {
+  const lists = await Promise.all(kinds.map((k) => tmdb.getGenres(k)));
+  const seen = new Set<string>();
+  return lists.flatMap((genres, i) =>
+    genres.flatMap((g) => {
+      // With both kinds, a name they share is listed once.
+      if (seen.has(g.name)) return [];
+      seen.add(g.name);
+      return [
+        {
+          type: stremioTypeOf(kinds[i]),
+          catalogId: DISCOVER_GENRE_CATALOG,
+          genre: g.name,
+        },
+      ];
+    })
+  );
+}
+
+/** Discover's filters as a request carries them, before they're TMDB ids. */
+export interface DiscoverRequest {
+  /** Genre names, and Jellyfin genre ids from Discover's genre list. */
+  genres: string[];
+  genreIds: string[];
+  years: number[];
+  minRating?: number;
+  minVotes?: number;
+  language?: string;
+  keywords: number[];
+}
+
+/**
+ * Each kind's filters, and the kinds that can match at all: a genre one kind
+ * lacks (TMDB has no Horror for shows) leaves that kind out.
+ */
+export async function discoverFiltersFor(
+  tmdb: TMDBMetadata,
+  kinds: DiscoverKind[],
+  req: DiscoverRequest
+): Promise<{
+  kinds: DiscoverKind[];
+  filters: Partial<Record<DiscoverKind, DiscoverFilters>>;
+}> {
+  const base: DiscoverFilters = {
+    ...(req.years.length && {
+      yearFrom: Math.min(...req.years),
+      yearTo: Math.max(...req.years),
+    }),
+    ...(req.minRating && { minRating: req.minRating }),
+    ...(req.minVotes && { minVotes: req.minVotes }),
+    ...(req.language && { language: req.language }),
+    ...(req.keywords.length && { keywords: req.keywords }),
+  };
+  if (!req.genres.length && !req.genreIds.length) {
+    return {
+      kinds,
+      filters: Object.fromEntries(kinds.map((k) => [k, base])),
+    };
+  }
+
+  // The genres asked for, by name: an id is looked up in both kinds' lists,
+  // since it names the kind whose list it was picked from.
+  const lists = {
+    movie: await tmdb.getGenres('movie'),
+    tv: await tmdb.getGenres('tv'),
+  };
+  const wantedIds = new Set(req.genreIds.map(hyphenless));
+  const names = new Set(req.genres.map((n) => n.toLowerCase()));
+  for (const kind of ['movie', 'tv'] as const) {
+    for (const g of lists[kind]) {
+      const id = genreId(stremioTypeOf(kind), DISCOVER_GENRE_CATALOG, g.name);
+      if (wantedIds.has(hyphenless(id))) names.add(g.name.toLowerCase());
+    }
+  }
+
+  const matching: DiscoverKind[] = [];
+  const filters: Partial<Record<DiscoverKind, DiscoverFilters>> = {};
+  for (const kind of kinds) {
+    const ids = [...names].map(
+      (n) => lists[kind].find((g) => g.name.toLowerCase() === n)?.id
+    );
+    if (!ids.length || ids.some((id) => id === undefined)) continue;
+    matching.push(kind);
+    filters[kind] = { ...base, genres: ids as number[] };
+  }
+  return { kinds: matching, filters };
 }
 
 /**

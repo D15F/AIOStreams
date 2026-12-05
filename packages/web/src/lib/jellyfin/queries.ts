@@ -332,21 +332,23 @@ export function useCalendar(from: Date, to: Date) {
 function useGenresOptions() {
   const { client, user } = useSession();
   const key = useKey();
-  return (viewId: string) =>
+  return (viewId: string, types?: string) =>
     queryOptions({
-      queryKey: [...key, 'genres', viewId],
+      queryKey: [...key, 'genres', viewId, types],
       meta: { cache: 'home' },
       queryFn: () =>
         client.get<BaseItemDtoQueryResult>('/Genres', {
           userId: user.Id,
           ParentId: viewId,
+          IncludeItemTypes: types,
         }),
       staleTime: 30 * 60_000,
     });
 }
 
-export function useGenres(viewId: string) {
-  return useQuery({ ...useGenresOptions()(viewId), enabled: !!viewId });
+/** With `types`, only the genres of that kind, for a library whose kinds have their own. */
+export function useGenres(viewId: string, types?: string) {
+  return useQuery({ ...useGenresOptions()(viewId, types), enabled: !!viewId });
 }
 
 export function needsGenre(view: BaseItemDto | undefined): boolean {

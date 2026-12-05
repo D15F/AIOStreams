@@ -226,7 +226,6 @@ export function DiscoverPage({
 }) {
   const { client } = useSession();
   const views = useViews();
-  const genres = useGenres(viewId);
   const all = views.data?.Items ?? [];
   const view = all.find((v) => v.Id === viewId);
   const { stock } = useServerInfo();
@@ -242,6 +241,8 @@ export function DiscoverPage({
   const current: Kind = (KINDS.find((k) => k.kind === kind)?.kind ??
     kindOf(view) ??
     'Movie') as Kind;
+  // Discover's genres are TMDB's, whose movie and show lists differ.
+  const genres = useGenres(viewId, isDiscoverView(view) ? current : undefined);
   // A catalog with no kind of its own holds any kind, so every tab offers it
   // and filters it.
   const untyped = all.some((v) => !kindOf(v));

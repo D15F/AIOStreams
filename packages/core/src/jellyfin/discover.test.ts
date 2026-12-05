@@ -3,7 +3,13 @@ import { describe, it } from 'node:test';
 // Loaded first, as the server does: entering through jellyfin/ hits an import
 // cycle between the logger and the task registry.
 import '../utils/index.js';
-import { discoverPage, offersDiscover } from './discover.js';
+import {
+  DISCOVER_GENRE_CATALOG,
+  discoverFiltersFor,
+  discoverPage,
+  offersDiscover,
+} from './discover.js';
+import { genreId } from './ids.js';
 import type { AIOStreams } from '../main/index.js';
 import type {
   TMDBDiscoverPage,
@@ -130,6 +136,63 @@ describe('discoverPage', () => {
       'tmdb:200003',
     ]);
     assert.equal(page.total, 150);
+  });
+});
+
+describe('discoverFiltersFor', () => {
+  const tmdb = {
+    getGenres: async (kind: 'movie' | 'tv') =>
+      kind === 'movie'
+        ? [
+            { id: 27, name: 'Horror' },
+            { id: 18, name: 'Drama' },
+          ]
+        : [
+            { id: 18, name: 'Drama' },
+            { id: 10765, name: 'Sci-Fi & Fantasy' },
+          ],
+  } as unknown as TMDBMetadata;
+  const none = { genres: [], genreIds: [], years: [], keywords: [] };
+
+  it('passes the other filters to every kind', async () => {
+    const out = await discoverFiltersFor(tmdb, ['movie', 'tv'], {
+      ...none,
+      years: [1999, 1990, 1995],
+      minRating: 7,
+      language: 'ja',
+    });
+    assert.deepEqual(out.kinds, ['movie', 'tv']);
+    assert.deepEqual(out.filters.tv, {
+      yearFrom: 1990,
+      yearTo: 1999,
+      minRating: 7,
+      language: 'ja',
+    });
+  });
+
+  it('reads a genre id from the list it was picked from', async () => {
+    const out = await discoverFiltersFor(tmdb, ['tv'], {
+      ...none,
+      genreIds: [genreId('series', DISCOVER_GENRE_CATALOG, 'Sci-Fi & Fantasy')],
+    });
+    assert.deepEqual(out.filters.tv?.genres, [10765]);
+  });
+
+  it('maps a shared genre to each kind’s own id', async () => {
+    const out = await discoverFiltersFor(tmdb, ['movie', 'tv'], {
+      ...none,
+      genres: ['drama'],
+    });
+    assert.deepEqual(out.filters.movie?.genres, [18]);
+    assert.deepEqual(out.filters.tv?.genres, [18]);
+  });
+
+  it('leaves out a kind that lacks the genre', async () => {
+    const out = await discoverFiltersFor(tmdb, ['movie', 'tv'], {
+      ...none,
+      genres: ['Horror'],
+    });
+    assert.deepEqual(out.kinds, ['movie']);
   });
 });
 
