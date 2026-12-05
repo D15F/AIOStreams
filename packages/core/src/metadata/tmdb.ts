@@ -34,6 +34,8 @@ const EPISODE_CACHE_TTL = 6 * 60 * 60; // 6 hours
 const SEARCH_CACHE_TTL = 7 * 24 * 60 * 60; // 7 days
 const PERSON_CACHE_TTL = 3 * 24 * 60 * 60; // 3 days, credits grow
 const RECOMMENDATION_CACHE_TTL = 24 * 60 * 60; // 1 day
+// TMDB serves at most 500 pages of 20 results, whatever total_results says.
+const DISCOVER_MAX_RESULTS = 500 * 20;
 
 // Zod schemas for API responses
 const GenreSchema = z.object({
@@ -243,6 +245,11 @@ const TitleListSchema = z.object({
       vote_count: z.number().optional(),
     })
   ),
+});
+
+const DiscoverPageSchema = TitleListSchema.extend({
+  total_results: z.number(),
+  total_pages: z.number(),
 });
 
 /** A movie or show as TMDB lists them in credits and recommendations. */
@@ -935,6 +942,49 @@ export class TMDBMetadata {
       `${mediaType}:${tmdbId}`,
       RECOMMENDATION_CACHE_TTL
     );
+  }
+
+  /** One page of TMDB Discover, most popular first, with the total TMDB will page through. */
+  public async discover(
+    mediaType: 'movie' | 'tv',
+    page: number
+  ): Promise<{ titles: TMDBTitle[]; totalResults: number }> {
+    const json = await this.getJson(`/discover/${mediaType}`, {
+      page: `${page}`,
+      sort_by: 'popularity.desc',
+    });
+    if (!json) {
+      return {
+        titles: [],
+        totalResults: 0,
+      };
+    }
+    const discoverPage = DiscoverPageSchema.parse(json);
+    const results = discoverPage.results;
+    const totalResults = Math.min(
+      discoverPage.total_results,
+      DISCOVER_MAX_RESULTS
+    );
+
+    const titles = results.flatMap((r): TMDBTitle[] => {
+      const title = r.title ?? r.name;
+      if (!title) return [];
+      return [
+        {
+          tmdbId: r.id,
+          mediaType,
+          title,
+          date: (r.release_date ?? r.first_air_date) || undefined,
+          overview: r.overview || undefined,
+          posterPath: r.poster_path ?? undefined,
+          backdropPath: r.backdrop_path ?? undefined,
+          genreIds: r.genre_ids ?? [],
+          popularity: r.popularity ?? 0,
+          voteCount: r.vote_count ?? 0,
+        },
+      ];
+    });
+    return { titles, totalResults };
   }
 
   /** The IMDb id of a movie or show, for meta addons that only take those. */
