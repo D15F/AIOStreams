@@ -380,38 +380,6 @@ export function useKeywordSearch(query: string) {
   });
 }
 
-/** AniList's genres, for Discover's anime drawer. */
-export function useAnimeGenres(adult: boolean) {
-  const { client } = useSession();
-  const key = useKey();
-  return useQuery({
-    queryKey: [...key, 'discover-anime-genres', adult],
-    queryFn: () =>
-      client.get<string[]>('/AIOStreams/Discover/AnimeGenres', {
-        Adult: adult ? 'true' : undefined,
-      }),
-    staleTime: 24 * 60 * 60_000,
-  });
-}
-
-/** AniList tags matching a search, for Discover's anime drawer. */
-export function useAnimeTagSearch(query: string, adult: boolean) {
-  const { client } = useSession();
-  const key = useKey();
-  const q = query.trim();
-  return useQuery({
-    queryKey: [...key, 'discover-anime-tags', q.toLowerCase(), adult],
-    queryFn: () =>
-      client.get<{ Name: string; Category: string }[]>(
-        '/AIOStreams/Discover/AnimeTags',
-        { Query: q, Adult: adult ? 'true' : undefined }
-      ),
-    enabled: q.length >= 2,
-    staleTime: 60 * 60_000,
-    placeholderData: keepPreviousData,
-  });
-}
-
 /** The streaming services in a region, for Discover's provider filter. */
 export function useWatchProviders(region: string, types: string) {
   const { client } = useSession();

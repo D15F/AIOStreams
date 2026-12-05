@@ -22,7 +22,7 @@ import {
 } from './filters';
 
 /** A pill that toggles; pressed ones read white, like the page's tabs. */
-export function Choice({
+function Choice({
   on,
   onClick,
   children,
@@ -46,7 +46,7 @@ export function Choice({
   );
 }
 
-export function Section({
+function Section({
   label,
   note,
   hint,
