@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { describe, it, mock } from 'node:test';
+import { before, beforeEach, describe, it, mock } from 'node:test';
 import { TMDBMetadata } from './tmdb.js';
+import { settingsStore } from '../config/index.js';
+import { SettingsRepository } from '../db/repositories/settings.js';
 
 /**
  * A client whose getJson answers with `response` instead of calling TMDB.
- * Both auth values are set so the constructor never reads the app config,
- * which isn't loaded in tests.
+ * Both auth values are set so the constructor never reads the app config.
  */
 function clientAnswering(response: unknown): TMDBMetadata {
   const tmdb = new TMDBMetadata({ accessToken: 'test', apiKey: 'test' });
@@ -14,6 +15,34 @@ function clientAnswering(response: unknown): TMDBMetadata {
 }
 
 describe('TMDBMetadata.discover', () => {
+  before(async () => {
+    // The cache reads the app config, so load it with no saved settings.
+    mock.method(SettingsRepository, 'getAll', async () => []);
+    mock.method(SettingsRepository, 'getVersion', async () => 0);
+    await settingsStore.initialise();
+  });
+
+  beforeEach(async () => {
+    // Pages are cached across clients, so one test's page must not leak into the next.
+    await TMDBMetadata['discoverCache'].clear();
+  });
+
+  it('asks TMDB once for a page it has already fetched', async () => {
+    const tmdb = new TMDBMetadata({ accessToken: 'test', apiKey: 'test' });
+    const getJson = mock.method(tmdb as any, 'getJson', async () => ({
+      results: [{ id: 1, title: 'Monster' }],
+      total_results: 1,
+      total_pages: 1,
+    }));
+
+    const first = await tmdb.discover('movie', 1);
+    const second = await tmdb.discover('movie', 1);
+    await tmdb.discover('movie', 2);
+
+    assert.deepEqual(second, first);
+    assert.equal(getJson.mock.callCount(), 2); // page 1 once, page 2 once
+  });
+
   it('caps the total at what TMDB will page through', async () => {
     const tmdb = clientAnswering({
       results: [{ id: 1, title: 'Monster' }],

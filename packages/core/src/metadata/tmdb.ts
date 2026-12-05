@@ -34,6 +34,7 @@ const EPISODE_CACHE_TTL = 6 * 60 * 60; // 6 hours
 const SEARCH_CACHE_TTL = 7 * 24 * 60 * 60; // 7 days
 const PERSON_CACHE_TTL = 3 * 24 * 60 * 60; // 3 days, credits grow
 const RECOMMENDATION_CACHE_TTL = 24 * 60 * 60; // 1 day
+const DISCOVER_CACHE_TTL = 60 * 60; // 1 hour, popularity shifts through the day
 // TMDB serves at most 500 pages of 20 results, whatever total_results says.
 const DISCOVER_MAX_RESULTS = 500 * 20;
 
@@ -267,6 +268,12 @@ export interface TMDBTitle {
   voteCount: number;
 }
 
+/** One page of Discover, and the total TMDB will page through. */
+export interface TMDBDiscoverPage {
+  titles: TMDBTitle[];
+  totalResults: number;
+}
+
 export interface TMDBPersonCredit extends TMDBTitle {
   /** Characters played and jobs held, one entry per credit. */
   roles: string[];
@@ -334,6 +341,8 @@ export class TMDBMetadata {
     Cache.getInstance<string, TMDBTitle[]>('tmdb_recommendations');
   private static readonly imdbIdCache: Cache<string, string> =
     Cache.getInstance<string, string>('tmdb_imdb_id');
+  private static readonly discoverCache: Cache<string, TMDBDiscoverPage> =
+    Cache.getInstance<string, TMDBDiscoverPage>('tmdb_discover');
   public constructor(auth?: { accessToken?: string; apiKey?: string }) {
     if (
       !auth?.accessToken &&
@@ -948,11 +957,20 @@ export class TMDBMetadata {
   public async discover(
     mediaType: 'movie' | 'tv',
     page: number
-  ): Promise<{ titles: TMDBTitle[]; totalResults: number }> {
-    const json = await this.getJson(`/discover/${mediaType}`, {
-      page: `${page}`,
-      sort_by: 'popularity.desc',
-    });
+  ): Promise<TMDBDiscoverPage> {
+    const params = { page: `${page}`, sort_by: 'popularity.desc' };
+    return TMDBMetadata.discoverCache.wrap(
+      () => this.fetchDiscoverPage(mediaType, params),
+      `${mediaType}?${new URLSearchParams(params)}`,
+      DISCOVER_CACHE_TTL
+    );
+  }
+
+  private async fetchDiscoverPage(
+    mediaType: 'movie' | 'tv',
+    params: Record<string, string>
+  ): Promise<TMDBDiscoverPage> {
+    const json = await this.getJson(`/discover/${mediaType}`, params);
     if (!json) {
       return {
         titles: [],
