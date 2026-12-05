@@ -33,6 +33,13 @@ import { usePageSearch } from '@/lib/page-shown';
 import { LuSlidersHorizontal, LuX } from 'react-icons/lu';
 import { FiltersDrawer } from '@/features/discover-filters/filters-drawer';
 import { DiscoverStickyBar } from '@/features/discover-filters/sticky-bar';
+import { AnimeFiltersDrawer } from '@/features/discover-filters/anime-drawer';
+import {
+  animePills,
+  animeQuery,
+  ANIME_FILTER_PARAMS,
+  readAnimeFilters,
+} from '@/features/discover-filters/anime-filters';
 import {
   activePills,
   FILTER_PARAMS,
@@ -91,7 +98,7 @@ const LIBRARY_SORTS: SortKey[] = [
   'runtime',
 ];
 
-export type Kind = 'Movie' | 'Series' | 'BoxSet';
+export type Kind = 'Movie' | 'Series' | 'BoxSet' | 'Anime';
 
 const KINDS: { kind: Kind; label: string; collectionType: string }[] = [
   {
@@ -113,6 +120,14 @@ const KINDS: { kind: Kind; label: string; collectionType: string }[] = [
     collectionType: 'boxsets',
     get label() {
       return t`Collections`;
+    },
+  },
+  // Discover's own: anime from AniList, which no library is.
+  {
+    kind: 'Anime',
+    collectionType: 'anime',
+    get label() {
+      return t`Anime`;
     },
   },
 ];
@@ -266,6 +281,7 @@ export function DiscoverPage({
     (k) =>
       // TMDB Discover lists movies and shows, never collections.
       !(isDiscoverView(view) && k.kind === 'BoxSet') &&
+      (k.kind !== 'Anime' || isDiscoverView(view)) &&
       (k.kind === current ||
         all.some((v) => kindOf(v) === k.kind) ||
         (untyped && k.kind !== 'BoxSet'))
@@ -293,15 +309,30 @@ export function DiscoverPage({
     const params = new URLSearchParams(search);
     return readFilters((name) => params.get(name) ?? undefined);
   }, [search]);
+  // Anime is AniList's, with filters of its own.
+  const anime = discover && current === 'Anime';
+  const animeFilters = React.useMemo(() => {
+    const params = new URLSearchParams(search);
+    return readAnimeFilters((name) => params.get(name) ?? undefined);
+  }, [search]);
   const tmdbQuery = React.useMemo(
-    () => (discover ? toQuery(tmdbFilters) : undefined),
-    [discover, tmdbFilters]
+    () =>
+      anime
+        ? animeQuery(animeFilters)
+        : discover
+          ? toQuery(tmdbFilters)
+          : undefined,
+    [anime, animeFilters, discover, tmdbFilters]
   );
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const underHeader = React.useRef<HTMLDivElement>(null);
   const pages = useItemPages(viewId, {
     filter,
-    types: view && kindOf(view) === current ? libraryTypes(view) : current,
+    types: anime
+      ? undefined
+      : view && kindOf(view) === current
+        ? libraryTypes(view)
+        : current,
     genreId: discover ? undefined : genreItem?.Id,
     query: tmdbQuery,
     recursive: true,
@@ -317,9 +348,14 @@ export function DiscoverPage({
     return all.filter((i) => !seen.has(i.Id!) && !!seen.add(i.Id!));
   }, [pages.data, exact]);
   // A catalog's total is a guess until it has been read to the end.
+  // AniList says how many only once a list has been read to its end.
+  const last = pages.data?.pages.at(-1) as
+    | { TotalRecordCount?: number | null; TotalRecordCountKnown?: boolean }
+    | undefined;
+  const known = last?.TotalRecordCountKnown !== false;
   const total =
-    stock || exact || !pages.hasNextPage
-      ? pages.data?.pages.at(-1)?.TotalRecordCount
+    known && (stock || exact || !pages.hasNextPage)
+      ? (last?.TotalRecordCount ?? undefined)
       : undefined;
   const label = view ? libraryLabel(view) : undefined;
 
@@ -403,11 +439,17 @@ export function DiscoverPage({
     />
   );
   const genrePills = fitsAsPills(pickable.map((g) => g.Name ?? ''));
-  const pills = discover ? activePills(tmdbFilters) : [];
+  const pills = anime
+    ? animePills(animeFilters)
+    : discover
+      ? activePills(tmdbFilters)
+      : [];
   const removeLabel = (label: string) => t`Remove ${label}`;
   const clearTmdbFilters = () =>
     setSearchParams(
-      Object.fromEntries(FILTER_PARAMS.map((p) => [p, undefined]))
+      Object.fromEntries(
+        [...FILTER_PARAMS, ...ANIME_FILTER_PARAMS].map((p) => [p, undefined])
+      )
     );
 
   // A genre the other kind lacks is dropped on switching, as TMDB keeps
@@ -572,7 +614,19 @@ export function DiscoverPage({
           </div>
         )}
         <div ref={sentinel} />
-        {discover && (
+        {anime && (
+          <AnimeFiltersDrawer
+            open={filtersOpen}
+            onOpenChange={setFiltersOpen}
+            filters={animeFilters}
+            total={total}
+            counting={pages.isFetching && !pages.isFetchingNextPage}
+            set={(param, value) => setSearchParams({ [param]: value })}
+            update={setSearchParams}
+            clear={clearTmdbFilters}
+          />
+        )}
+        {discover && !anime && (
           <FiltersDrawer
             open={filtersOpen}
             onOpenChange={setFiltersOpen}
@@ -585,6 +639,13 @@ export function DiscoverPage({
             update={setSearchParams}
             clear={clearTmdbFilters}
           />
+        )}
+        {anime && (
+          <p data-ui="anilist-notice" className="text-xs text-[--muted]">
+            <Trans>
+              Anime listings from AniList, which isn’t affiliated with this app.
+            </Trans>
+          </p>
         )}
         {isDiscoverView(view) && (
           <p data-ui="tmdb-notice" className="text-xs text-[--muted]">
