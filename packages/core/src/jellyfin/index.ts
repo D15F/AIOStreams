@@ -19,3 +19,4 @@ export * from './tmdb-titles.js';
 export * from './suggestions/index.js';
 export * from './livetv.js';
 export * from './discover.js';
+export * from './anime-discover.js';
