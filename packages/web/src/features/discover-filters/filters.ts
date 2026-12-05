@@ -19,6 +19,8 @@ export interface DiscoverFilterState {
   keywords: { id: number; name: string }[];
   /** A title needs one keyword rather than all of them. */
   keywordsAny: boolean;
+  /** Streaming services, by TMDB id with names; a title on any of them. */
+  providers: { id: number; name: string }[];
 }
 
 /** The address parameters filters live in, so "Clear all" knows them all. */
@@ -30,25 +32,38 @@ export const FILTER_PARAMS = [
   'lang',
   'kw',
   'kwany',
+  'prov',
 ];
 
-/** Between a keyword's id and name in the address. */
-const KEYWORD_NAME = '~';
+/**
+ * The region streaming services are looked up in: the device's own, as set
+ * in its language and region settings, else the US.
+ */
+export function watchRegion(): string {
+  try {
+    return new Intl.Locale(navigator.language).maximize().region ?? 'US';
+  } catch {
+    return 'US';
+  }
+}
 
-/** The address form of picked keywords: id~name, separated as genres are. */
-export function keywordParam(
+/** Between an id and its name in the address (keywords, services). */
+const NAME_SEPARATOR = '~';
+
+/** The address form of picked keywords or services: id~name, separated as genres are. */
+export function namedParam(
   keywords: { id: number; name: string }[]
 ): string | undefined {
   return keywords.length
     ? keywords
-        .map((k) => `${k.id}${KEYWORD_NAME}${k.name.replace(/[|~]/g, ' ')}`)
+        .map((k) => `${k.id}${NAME_SEPARATOR}${k.name.replace(/[|~]/g, ' ')}`)
         .join(GENRE_SEPARATOR)
     : undefined;
 }
 
-function readKeywords(value: string | undefined) {
+function readNamed(value: string | undefined) {
   return (value ?? '').split(GENRE_SEPARATOR).flatMap((part) => {
-    const at = part.indexOf(KEYWORD_NAME);
+    const at = part.indexOf(NAME_SEPARATOR);
     const id = Number(at < 0 ? part : part.slice(0, at));
     if (!Number.isInteger(id) || id <= 0) return [];
     return [{ id, name: at < 0 ? String(id) : part.slice(at + 1) }];
@@ -113,8 +128,9 @@ export function readFilters(
     rating: RATINGS.includes(get('rating') ?? '') ? get('rating') : undefined,
     votes: get('votes'),
     lang: get('lang'),
-    keywords: readKeywords(get('kw')),
+    keywords: readNamed(get('kw')),
     keywordsAny: get('kwany') === '1',
+    providers: readNamed(get('prov')),
   };
 }
 
@@ -133,6 +149,10 @@ export function toQuery(
     TmdbKeywords: f.keywords.length
       ? f.keywords.map((k) => k.id).join(',')
       : undefined,
+    TmdbProviders: f.providers.length
+      ? f.providers.map((p) => p.id).join(',')
+      : undefined,
+    TmdbWatchRegion: f.providers.length ? watchRegion() : undefined,
     TmdbKeywordMatch:
       f.keywordsAny && f.keywords.length > 1 ? 'any' : undefined,
   };
@@ -154,8 +174,14 @@ export function activePills(
       key: `kw:${k.id}`,
       label: k.name,
       param: 'kw',
-      value:
-        keywordParam(f.keywords.filter((other) => other.id !== k.id)) ?? '',
+      value: namedParam(f.keywords.filter((other) => other.id !== k.id)) ?? '',
+    });
+  for (const p of f.providers)
+    pills.push({
+      key: `prov:${p.id}`,
+      label: p.name,
+      param: 'prov',
+      value: namedParam(f.providers.filter((other) => other.id !== p.id)) ?? '',
     });
   const decade = decades(now).find((d) => d.id === f.years);
   if (decade)

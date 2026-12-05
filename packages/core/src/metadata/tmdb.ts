@@ -63,6 +63,37 @@ export type TMDBKeyword = z.infer<
   typeof KeywordSearchSchema
 >['results'][number];
 
+const WatchProvidersSchema = z.object({
+  results: z.array(
+    z.looseObject({
+      provider_id: z.number(),
+      provider_name: z.string(),
+      logo_path: z.string().nullable().optional(),
+      display_priority: z.number().optional(),
+      display_priorities: z.record(z.string(), z.number()).optional(),
+    })
+  ),
+});
+
+export interface TMDBWatchProvider {
+  id: number;
+  name: string;
+  logoPath?: string;
+}
+
+/** Stores, add-on channels and guides, which no subscription streams from. */
+const NOT_STREAMING =
+  /\bstore\b|amazon video|\bchannel\b|justwatch|google play|youtube premium|microsoft|vudu|fandango|\brent\b/i;
+/** Streaming services offered, by how prominent TMDB says each is in a region. */
+const WATCH_PROVIDER_LIMIT = 16;
+/**
+ * Major subscriptions, listed first where a region has them: TMDB's own order
+ * puts some below their add-on channels (HBO Max far below "HBO Max Amazon
+ * Channel"). Netflix, Prime Video, Disney+, HBO Max, Hulu, Apple TV+,
+ * Paramount+ (and its US tiers), Peacock, Crunchyroll.
+ */
+const MAJOR_PROVIDERS = [8, 9, 337, 1899, 15, 350, 531, 2303, 2616, 386, 283];
+
 export type TMDBGenre = z.infer<typeof GenreSchema>;
 
 const MovieDetailsSchema = z.object({
@@ -371,6 +402,10 @@ export class TMDBMetadata {
     Cache.getInstance<string, TMDBGenre[]>('tmdb_genre_list');
   private static readonly keywordSearchCache: Cache<string, TMDBKeyword[]> =
     Cache.getInstance<string, TMDBKeyword[]>('tmdb_keyword_search');
+  private static readonly watchProviderCache: Cache<
+    string,
+    TMDBWatchProvider[]
+  > = Cache.getInstance<string, TMDBWatchProvider[]>('tmdb_watch_providers');
   public constructor(auth?: { accessToken?: string; apiKey?: string }) {
     if (
       !auth?.accessToken &&
@@ -1020,6 +1055,40 @@ export class TMDBMetadata {
       },
       key,
       KEYWORD_SEARCH_CACHE_TTL
+    );
+  }
+
+  /**
+   * The streaming services TMDB knows in a region (ISO 3166-1, such as GB),
+   * most prominent first, leaving out stores and add-on channels.
+   */
+  public async getWatchProviders(
+    mediaType: 'movie' | 'tv',
+    region: string
+  ): Promise<TMDBWatchProvider[]> {
+    return TMDBMetadata.watchProviderCache.wrap(
+      async () => {
+        const json = await this.getJson(`/watch/providers/${mediaType}`, {
+          watch_region: region,
+        });
+        const results = json ? WatchProvidersSchema.parse(json).results : [];
+        const rank = (p: (typeof results)[number]) => {
+          const major = MAJOR_PROVIDERS.indexOf(p.provider_id);
+          if (major >= 0) return major - MAJOR_PROVIDERS.length;
+          return p.display_priorities?.[region] ?? p.display_priority ?? 999;
+        };
+        return results
+          .filter((p) => !NOT_STREAMING.test(p.provider_name))
+          .sort((a, b) => rank(a) - rank(b))
+          .slice(0, WATCH_PROVIDER_LIMIT)
+          .map((p) => ({
+            id: p.provider_id,
+            name: p.provider_name,
+            logoPath: p.logo_path ?? undefined,
+          }));
+      },
+      `${mediaType}:${region}`,
+      GENRE_CACHE_TTL
     );
   }
 

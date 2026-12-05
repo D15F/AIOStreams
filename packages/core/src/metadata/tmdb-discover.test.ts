@@ -77,6 +77,17 @@ describe('discoverParams', () => {
     );
   });
 
+  it('finds titles on any of the services, in the region, to stream', () => {
+    const params = discoverParams(
+      'tv',
+      { providers: [8, 337], watchRegion: 'GB' },
+      TODAY
+    );
+    assert.equal(params.with_watch_providers, '8|337');
+    assert.equal(params.watch_region, 'GB');
+    assert.equal(params.with_watch_monetization_types, 'flatrate|free|ads');
+  });
+
   it('filters by original language', () => {
     assert.equal(
       discoverParams('tv', { language: 'ja' }, TODAY).with_original_language,

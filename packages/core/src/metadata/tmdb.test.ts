@@ -151,6 +151,51 @@ describe('TMDBMetadata.searchKeywords', () => {
   });
 });
 
+describe('TMDBMetadata.getWatchProviders', () => {
+  before(async () => {
+    mock.method(SettingsRepository, 'getAll', async () => []);
+    mock.method(SettingsRepository, 'getVersion', async () => 0);
+    await settingsStore.initialise();
+  });
+
+  it('lists streaming services in the region’s order, without stores', async () => {
+    await TMDBMetadata['watchProviderCache'].clear();
+    const tmdb = new TMDBMetadata({ accessToken: 'test', apiKey: 'test' });
+    mock.method(tmdb as any, 'getJson', async () => ({
+      results: [
+        {
+          provider_id: 2,
+          provider_name: 'Apple TV Store',
+          display_priority: 0,
+        },
+        {
+          provider_id: 9,
+          provider_name: 'Amazon Prime Video',
+          display_priorities: { GB: 2 },
+        },
+        {
+          provider_id: 8,
+          provider_name: 'Netflix',
+          display_priorities: { GB: 1 },
+          logo_path: '/n.jpg',
+        },
+        {
+          provider_id: 1825,
+          provider_name: 'HBO Max Amazon Channel',
+          display_priority: 1,
+        },
+      ],
+    }));
+
+    const found = await tmdb.getWatchProviders('tv', 'GB');
+
+    assert.deepEqual(found, [
+      { id: 8, name: 'Netflix', logoPath: '/n.jpg' },
+      { id: 9, name: 'Amazon Prime Video', logoPath: undefined },
+    ]);
+  });
+});
+
 describe('TMDBMetadata.getGenres', () => {
   before(async () => {
     mock.method(SettingsRepository, 'getAll', async () => []);

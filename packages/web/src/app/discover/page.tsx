@@ -577,6 +577,7 @@ export function DiscoverPage({
             open={filtersOpen}
             onOpenChange={setFiltersOpen}
             genres={pickable.map((g) => g.Name ?? '').filter(Boolean)}
+            kind={current}
             filters={tmdbFilters}
             total={pages.data?.pages.at(-1)?.TotalRecordCount}
             counting={pages.isFetching && !pages.isFetchingNextPage}

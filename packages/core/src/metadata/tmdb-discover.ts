@@ -16,6 +16,10 @@ export interface DiscoverFilters {
   /** TMDB keyword ids; a title must have all of them, or with `keywordsAny` one. */
   keywords?: number[];
   keywordsAny?: boolean;
+  /** TMDB watch provider ids; a title on any of them, in `watchRegion`. */
+  providers?: number[];
+  /** ISO 3166-1 region the providers are looked up in, such as US. */
+  watchRegion?: string;
 }
 
 /**
@@ -47,6 +51,12 @@ export function discoverParams(
       filters.keywordsAny ? '|' : ','
     );
   if (filters.language) params.with_original_language = filters.language;
+  if (filters.providers?.length) {
+    params.with_watch_providers = filters.providers.join('|');
+    params.watch_region = filters.watchRegion ?? 'US';
+    // Subscriptions and free services; renting and buying aren't streaming.
+    params.with_watch_monetization_types = 'flatrate|free|ads';
+  }
 
   if (filters.yearFrom) params[`${date}.gte`] = `${filters.yearFrom}-01-01`;
   if (filters.yearTo) {

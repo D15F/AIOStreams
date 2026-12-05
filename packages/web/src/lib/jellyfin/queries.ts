@@ -380,6 +380,21 @@ export function useKeywordSearch(query: string) {
   });
 }
 
+/** The streaming services in a region, for Discover's provider filter. */
+export function useWatchProviders(region: string, types: string) {
+  const { client } = useSession();
+  const key = useKey();
+  return useQuery({
+    queryKey: [...key, 'discover-providers', region, types],
+    queryFn: () =>
+      client.get<{ Id: number; Name: string; Logo?: string }[]>(
+        '/AIOStreams/Discover/Providers',
+        { Region: region, IncludeItemTypes: types }
+      ),
+    staleTime: 24 * 60 * 60_000,
+  });
+}
+
 /** A library whose TotalRecordCount is exact from its first page. */
 export function hasExactTotal(view: BaseItemDto | undefined): boolean {
   const extension = view as { aiostreams?: { exactTotal?: boolean } };

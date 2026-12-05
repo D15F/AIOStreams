@@ -9,6 +9,7 @@ import {
   filmographyPage,
   discoverFiltersFor,
   discoverGenres,
+  TMDB_IMAGES,
   discoverPage,
   markTmdbListed,
   type DiscoverKind,
@@ -100,6 +101,12 @@ function isKodi(ctx: JellyfinRequestContext): boolean {
 function typeFilter(req: Request): Set<string> | null {
   const types = qlist(req, 'IncludeItemTypes').map((t) => t.toLowerCase());
   return types.length ? new Set(types) : null;
+}
+
+/** An ISO 3166-1 alpha-2 region, such as GB; undefined for anything else. */
+function watchRegion(value: string | undefined): string | undefined {
+  const region = value?.trim().toUpperCase();
+  return region && /^[A-Z]{2}$/.test(region) ? region : undefined;
 }
 
 function wholeNumber(value: string | undefined): number | undefined {
@@ -581,6 +588,10 @@ async function handleItems(
       language: qs(req, 'TmdbLanguage')?.toLowerCase() || undefined,
       keywords: qlist(req, 'TmdbKeywords').map(Number).filter(Number.isInteger),
       keywordsAny: qs(req, 'TmdbKeywordMatch')?.toLowerCase() === 'any',
+      providers: qlist(req, 'TmdbProviders')
+        .map(Number)
+        .filter(Number.isInteger),
+      watchRegion: watchRegion(qs(req, 'TmdbWatchRegion')),
     });
     if (!kinds.length) {
       send(req, res, [], 0, startIndex);
@@ -1636,6 +1647,26 @@ async function genreEntries(ctx: JellyfinRequestContext, req: Request) {
   }
   return out;
 }
+
+/** The streaming services in a region, for Discover's provider filter. */
+router.get(
+  '/AIOStreams/Discover/Providers',
+  jf(async (req, res, ctx) => {
+    const tmdb = showsDiscover(ctx) ? tmdbFor(ctx.userData) : null;
+    const region = watchRegion(qs(req, 'Region')) ?? 'US';
+    const kind = discoverKinds(typeFilter(req))?.[0] ?? 'movie';
+    const providers = tmdb
+      ? await tmdb.getWatchProviders(kind, region).catch(() => [])
+      : [];
+    res.json(
+      providers.map((p) => ({
+        Id: p.id,
+        Name: p.name,
+        Logo: p.logoPath ? `${TMDB_IMAGES}w92${p.logoPath}` : undefined,
+      }))
+    );
+  })
+);
 
 /** TMDB keywords for Discover's keyword picker. */
 router.get(

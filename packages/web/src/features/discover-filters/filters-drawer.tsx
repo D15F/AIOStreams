@@ -7,14 +7,15 @@ import { NativeSelect } from '@aiostreams/ui/native-select';
 import { TextInput } from '@aiostreams/ui/text-input';
 import { useDebounce } from '@aiostreams/ui/hooks/debounce';
 import { LuSearch, LuTag, LuX } from 'react-icons/lu';
-import { useKeywordSearch } from '@/lib/jellyfin/queries';
+import { useKeywordSearch, useWatchProviders } from '@/lib/jellyfin/queries';
 import {
   decades,
   GENRE_SEPARATOR,
-  keywordParam,
+  namedParam,
   languages,
   RATINGS,
   voteOptions,
+  watchRegion,
   type DiscoverFilterState,
 } from './filters';
 
@@ -82,11 +83,11 @@ function KeywordPicker({
     (k) => !picked.has(k.Id)
   );
   const pick = (id: number, name: string) => {
-    set('kw', keywordParam([...filters.keywords, { id, name }]));
+    set('kw', namedParam([...filters.keywords, { id, name }]));
     setText('');
   };
   const remove = (id: number) =>
-    set('kw', keywordParam(filters.keywords.filter((k) => k.id !== id)));
+    set('kw', namedParam(filters.keywords.filter((k) => k.id !== id)));
 
   return (
     <section data-ui="filter-section" className="space-y-3">
@@ -165,6 +166,74 @@ function KeywordPicker({
   );
 }
 
+/** The region's streaming services, as chips with their logos. */
+function ProviderPicker({
+  kind,
+  filters,
+  set,
+}: {
+  kind: string;
+  filters: DiscoverFilterState;
+  set: (param: string, value: string | undefined) => void;
+}) {
+  const region = watchRegion();
+  const providers = useWatchProviders(region, kind);
+  const regionName = React.useMemo(() => {
+    try {
+      return (
+        new Intl.DisplayNames([navigator.language], { type: 'region' }).of(
+          region
+        ) ?? region
+      );
+    } catch {
+      return region;
+    }
+  }, [region]);
+  const picked = new Set(filters.providers.map((p) => p.id));
+  // A service picked under the other kind stays, listed after this kind's.
+  const shown = [
+    ...(providers.data ?? []),
+    ...filters.providers
+      .filter((p) => !providers.data?.some((o) => o.Id === p.id))
+      .map((p) => ({ Id: p.id, Name: p.name, Logo: undefined })),
+  ];
+  const toggle = (id: number, name: string) =>
+    set(
+      'prov',
+      namedParam(
+        picked.has(id)
+          ? filters.providers.filter((p) => p.id !== id)
+          : [...filters.providers, { id, name }]
+      )
+    );
+  if (!shown.length) return null;
+  return (
+    <Section
+      label={t`Streaming on`}
+      note={regionName}
+      hint={t`Titles on any of the services picked, to stream in your region.`}
+    >
+      {shown.map((p) => (
+        <Choice
+          key={p.Id}
+          on={picked.has(p.Id)}
+          onClick={() => toggle(p.Id, p.Name)}
+        >
+          {p.Logo && (
+            <img
+              src={p.Logo}
+              alt=""
+              className="me-1.5 size-4 rounded"
+              loading="lazy"
+            />
+          )}
+          {p.Name}
+        </Choice>
+      ))}
+    </Section>
+  );
+}
+
 function removeKeywordLabel(name: string) {
   return t`Remove ${name}`;
 }
@@ -177,6 +246,7 @@ export function FiltersDrawer({
   open,
   onOpenChange,
   genres,
+  kind,
   filters,
   total,
   counting,
@@ -184,6 +254,8 @@ export function FiltersDrawer({
   clear,
 }: {
   open: boolean;
+  /** The kind shown, Movie or Series, whose services are listed. */
+  kind: string;
   onOpenChange: (open: boolean) => void;
   /** The current kind's genre names. */
   genres: string[];
@@ -204,6 +276,7 @@ export function FiltersDrawer({
   const inUse =
     filters.genres.length > 0 ||
     filters.keywords.length > 0 ||
+    filters.providers.length > 0 ||
     !!(filters.years || filters.rating || filters.votes || filters.lang);
 
   return (
@@ -303,6 +376,8 @@ export function FiltersDrawer({
             ]}
           />
         </section>
+
+        <ProviderPicker kind={kind} filters={filters} set={set} />
       </div>
 
       <div

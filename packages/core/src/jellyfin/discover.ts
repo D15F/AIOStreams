@@ -65,6 +65,9 @@ export interface DiscoverRequest {
   keywords: number[];
   /** A title needs one of the keywords rather than all of them. */
   keywordsAny?: boolean;
+  /** TMDB watch provider ids, and the region (ISO 3166-1) they're in. */
+  providers?: number[];
+  watchRegion?: string;
 }
 
 /**
@@ -90,6 +93,10 @@ export async function discoverFiltersFor(
     ...(req.keywords.length && {
       keywords: req.keywords,
       ...(req.keywordsAny && { keywordsAny: true }),
+    }),
+    ...(req.providers?.length && {
+      providers: req.providers,
+      ...(req.watchRegion && { watchRegion: req.watchRegion }),
     }),
   };
   if (!req.genres.length && !req.genreIds.length) {
