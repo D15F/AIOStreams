@@ -264,9 +264,11 @@ export function DiscoverPage({
   );
   const offered = KINDS.filter(
     (k) =>
-      k.kind === current ||
-      all.some((v) => kindOf(v) === k.kind) ||
-      (untyped && k.kind !== 'BoxSet')
+      // TMDB Discover lists movies and shows, never collections.
+      !(isDiscoverView(view) && k.kind === 'BoxSet') &&
+      (k.kind === current ||
+        all.some((v) => kindOf(v) === k.kind) ||
+        (untyped && k.kind !== 'BoxSet'))
   );
 
   const required = useFeature('genreRequired') && needsGenre(view);
