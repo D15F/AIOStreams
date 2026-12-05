@@ -32,6 +32,7 @@ import { setSearchParams, useSearchParam } from '@/hooks/use-search-param';
 import { usePageSearch } from '@/lib/page-shown';
 import { LuSlidersHorizontal, LuX } from 'react-icons/lu';
 import { FiltersDrawer } from '@/features/discover-filters/filters-drawer';
+import { DiscoverStickyBar } from '@/features/discover-filters/sticky-bar';
 import {
   activePills,
   FILTER_PARAMS,
@@ -295,6 +296,7 @@ export function DiscoverPage({
     [discover, tmdbFilters]
   );
   const [filtersOpen, setFiltersOpen] = React.useState(false);
+  const underHeader = React.useRef<HTMLDivElement>(null);
   const pages = useItemPages(viewId, {
     filter,
     types: view && kindOf(view) === current ? libraryTypes(view) : current,
@@ -520,6 +522,19 @@ export function DiscoverPage({
           <LuffyError title={t`Could not load this catalog`} />
         ) : (
           <>
+            {discover && (
+              <DiscoverStickyBar
+                marker={underHeader}
+                title={view?.Name ?? t`Discover`}
+                total={filter ? undefined : total}
+                kinds={offered.map((k) => ({ value: k.kind, label: k.label }))}
+                kind={current}
+                onKind={switchKind}
+                filterCount={pills.length}
+                onFilters={() => setFiltersOpen(true)}
+              />
+            )}
+            <div ref={underHeader} />
             <div data-nav-start>
               <MixedGrid
                 items={items}
