@@ -2,6 +2,21 @@ import React from 'react';
 import { navigate } from '@/lib/paths';
 import { usePageSearch } from '@/lib/page-shown';
 
+/** Sets several address parameters in one step; undefined removes one. */
+export function setSearchParams(changes: Record<string, string | undefined>) {
+  const [path, query = ''] = location.hash.slice(1).split('?');
+  const params = new URLSearchParams(query);
+  for (const [name, value] of Object.entries(changes)) {
+    if (value === undefined) params.delete(name);
+    else params.set(name, value);
+  }
+  const search = params.toString();
+  navigate(search ? `${path}?${search}` : path, {
+    replace: true,
+    keepScroll: true,
+  });
+}
+
 /** Kept in the address, so going back to the page brings the choice back. */
 export function useSearchParam(
   name: string

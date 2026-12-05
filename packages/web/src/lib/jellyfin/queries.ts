@@ -172,6 +172,8 @@ export interface ItemPagesOptions {
    * whose total is exact but whose pages may come back short.
    */
   fixedOffset?: boolean;
+  /** More query parameters, for a library that reads its own. */
+  query?: Record<string, string | undefined>;
 }
 
 /**
@@ -194,11 +196,13 @@ export function useItemPages(parentId: string, opts: ItemPagesOptions = {}) {
       pageSize,
       opts.sortBy,
       opts.descending,
+      opts.query,
     ],
     meta: { cache: 'home' },
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
       client.get<BaseItemDtoQueryResult>('/Items', {
+        ...opts.query,
         userId: user.Id,
         ParentId: parentId,
         StartIndex: pageParam,

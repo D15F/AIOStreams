@@ -28,7 +28,16 @@ import {
   useSortParam,
   type SortKey,
 } from '@/components/media/sort-picker';
-import { useSearchParam } from '@/hooks/use-search-param';
+import { setSearchParams, useSearchParam } from '@/hooks/use-search-param';
+import { usePageSearch } from '@/lib/page-shown';
+import { LuSlidersHorizontal, LuX } from 'react-icons/lu';
+import { FiltersDrawer } from '@/features/discover-filters/filters-drawer';
+import {
+  activePills,
+  FILTER_PARAMS,
+  readFilters,
+  toQuery,
+} from '@/features/discover-filters/filters';
 import { tab, tabList } from '@/lib/input';
 import { fitsAsPills, PillTabs } from '@/components/pill-tabs';
 import { MixedGrid } from '@/components/media/mixed-grid';
@@ -274,10 +283,23 @@ export function DiscoverPage({
       )
     : opening;
   const exact = hasExactTotal(view);
+  // Discover filters TMDB itself; its drawer's choices live in the address.
+  const discover = isDiscoverView(view);
+  const search = usePageSearch();
+  const tmdbFilters = React.useMemo(() => {
+    const params = new URLSearchParams(search);
+    return readFilters((name) => params.get(name) ?? undefined);
+  }, [search]);
+  const tmdbQuery = React.useMemo(
+    () => (discover ? toQuery(tmdbFilters) : undefined),
+    [discover, tmdbFilters]
+  );
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
   const pages = useItemPages(viewId, {
     filter,
     types: view && kindOf(view) === current ? libraryTypes(view) : current,
-    genreId: genreItem?.Id,
+    genreId: discover ? undefined : genreItem?.Id,
+    query: tmdbQuery,
     recursive: true,
     enabled: !!view && !genres.isLoading,
     fixedOffset: exact,
@@ -360,7 +382,7 @@ export function DiscoverPage({
     [items.length, viewId, genre, current, filter]
   );
 
-  const genreFilter = pickable.length > 0 && (
+  const genreFilter = !discover && pickable.length > 0 && (
     <GenreFilter
       genres={pickable}
       withAll={withAll}
@@ -377,6 +399,22 @@ export function DiscoverPage({
     />
   );
   const genrePills = fitsAsPills(pickable.map((g) => g.Name ?? ''));
+  const pills = discover ? activePills(tmdbFilters) : [];
+  const removeLabel = (label: string) => t`Remove ${label}`;
+  const clearTmdbFilters = () =>
+    setSearchParams(
+      Object.fromEntries(FILTER_PARAMS.map((p) => [p, undefined]))
+    );
+
+  // A genre the other kind lacks is dropped on switching, as TMDB keeps
+  // separate lists for movies and shows.
+  React.useEffect(() => {
+    if (!discover || !genres.isSuccess || !tmdbFilters.genres.length) return;
+    const names = new Set(pickable.map((g) => g.Name));
+    const kept = tmdbFilters.genres.filter((g) => names.has(g));
+    if (kept.length !== tmdbFilters.genres.length)
+      setSearchParams({ genres: kept.length ? kept.join('|') : undefined });
+  }, [discover, genres.isSuccess, pickable, tmdbFilters.genres]);
 
   return (
     <PageBody>
@@ -410,6 +448,22 @@ export function DiscoverPage({
                 }
               />
               {!genrePills && genreFilter}
+              {discover && (
+                <Button
+                  data-ui="filters-button"
+                  intent="gray-subtle"
+                  className="rounded-full"
+                  leftIcon={<LuSlidersHorizontal />}
+                  onClick={() => setFiltersOpen(true)}
+                >
+                  <Trans>Filters</Trans>
+                  {pills.length > 0 && (
+                    <span className="ms-1 rounded-full bg-brand-500/30 px-1.5 text-xs font-bold text-brand-200">
+                      {pills.length}
+                    </span>
+                  )}
+                </Button>
+              )}
               {stock && (
                 <SortPicker
                   keys={LIBRARY_SORTS}
@@ -437,6 +491,29 @@ export function DiscoverPage({
             value={filter}
             onChange={setFilterParam}
           />
+          {pills.length > 0 && (
+            <div
+              data-ui="active-filters"
+              className="flex flex-wrap items-center gap-2"
+            >
+              {pills.map((p) => (
+                <Button
+                  key={p.key}
+                  size="sm"
+                  intent="gray-subtle"
+                  className="rounded-full"
+                  rightIcon={<LuX />}
+                  aria-label={removeLabel(p.label)}
+                  onClick={() => setSearchParams({ [p.param]: p.value })}
+                >
+                  {p.label}
+                </Button>
+              ))}
+              <Button size="sm" intent="gray-link" onClick={clearTmdbFilters}>
+                <Trans>Clear all</Trans>
+              </Button>
+            </div>
+          )}
         </div>
 
         {pages.isError ? (
@@ -461,6 +538,18 @@ export function DiscoverPage({
           <Skeleton className="h-40 w-full rounded-xl" />
         )}
         <div ref={sentinel} />
+        {discover && (
+          <FiltersDrawer
+            open={filtersOpen}
+            onOpenChange={setFiltersOpen}
+            genres={pickable.map((g) => g.Name ?? '').filter(Boolean)}
+            filters={tmdbFilters}
+            total={pages.data?.pages.at(-1)?.TotalRecordCount}
+            counting={pages.isFetching && !pages.isFetchingNextPage}
+            set={(param, value) => setSearchParams({ [param]: value })}
+            clear={clearTmdbFilters}
+          />
+        )}
         {isDiscoverView(view) && (
           <p data-ui="tmdb-notice" className="text-xs text-[--muted]">
             <Trans>

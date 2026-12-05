@@ -572,7 +572,7 @@ async function handleItems(
     }
     const asked = discoverKinds(types) ?? ['movie', 'tv'];
     const { kinds, filters } = await discoverFiltersFor(tmdb, asked, {
-      genres: genre ? [genre] : [],
+      genres: qlist(req, 'Genres'),
       genreIds,
       years: qlist(req, 'Years').map(Number).filter(Number.isInteger),
       minRating: Number(qs(req, 'MinCommunityRating')) || undefined,
