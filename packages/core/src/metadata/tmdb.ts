@@ -7,6 +7,7 @@ import {
   IdType,
 } from '../utils/index.js';
 import { deduplicateTitles, Metadata, MetadataTitle } from './utils.js';
+import { createRateLimiter } from './rate-limit.js';
 import { iso31661ToIso6391 } from '../utils/languages.js';
 import { normaliseCountryCode } from '../utils/countries.js';
 import { z } from 'zod';
@@ -37,6 +38,9 @@ const RECOMMENDATION_CACHE_TTL = 24 * 60 * 60; // 1 day
 const DISCOVER_CACHE_TTL = 60 * 60; // 1 hour, popularity shifts through the day
 // TMDB serves at most 500 pages of 20 results, whatever total_results says.
 const DISCOVER_MAX_RESULTS = 500 * 20;
+// TMDB allows about 50 requests a second per IP, shared with anything else on
+// this server (such as AIOMetadata). At most 10 + 35 = 45 start in any second.
+const tmdbRateLimit = createRateLimiter({ perSecond: 35, burst: 10 });
 
 // Zod schemas for API responses
 const GenreSchema = z.object({
@@ -812,6 +816,7 @@ export class TMDBMetadata {
       url.searchParams.set(key, value);
     }
     this.addSearchParams(url);
+    await tmdbRateLimit();
     const response = await makeRequest(url.toString(), {
       timeout: 5000,
       headers: this.getHeaders(),
