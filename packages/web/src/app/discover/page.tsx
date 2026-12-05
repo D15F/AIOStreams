@@ -520,7 +520,8 @@ export function DiscoverPage({
           )}
         </div>
 
-        {pages.isError ? (
+        {/* A page past the first failing keeps what loaded, with a retry below. */}
+        {pages.isError && !items.length ? (
           <LuffyError title={t`Could not load this catalog`} />
         ) : (
           <>
@@ -544,7 +545,7 @@ export function DiscoverPage({
                 loading={pages.isLoading}
               />
             </div>
-            {!pages.isLoading && !items.length && (
+            {!pages.isLoading && !pages.isError && !items.length && (
               <p className="text-[--muted]">
                 <Trans>Nothing here.</Trans>
               </p>
@@ -553,6 +554,22 @@ export function DiscoverPage({
         )}
         {pages.isFetchingNextPage && (
           <Skeleton className="h-40 w-full rounded-xl" />
+        )}
+        {pages.isFetchNextPageError && !pages.isFetchingNextPage && (
+          <div
+            data-ui="load-more-failed"
+            className="flex items-center justify-center gap-3 py-4 text-sm text-[--muted]"
+          >
+            <Trans>Couldn’t load more.</Trans>
+            <Button
+              size="sm"
+              intent="gray-subtle"
+              className="rounded-full"
+              onClick={() => void pages.fetchNextPage()}
+            >
+              <Trans>Retry</Trans>
+            </Button>
+          </div>
         )}
         <div ref={sentinel} />
         {discover && (
